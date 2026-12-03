@@ -563,15 +563,44 @@ function rebuildCanvas() {
   setSelectedMembers(validSel);
 }
 
+// Konversi sudut facing 3D ke rotasi panah 2D (dalam derajat Konva)
+function facingTo2DDegrees(facingRad) {
+  // facing 0 = bawah (+Y), PI = atas (-Y), PI/2 = kanan (+X), -PI/2 = kiri (-X)
+  return -(facingRad * 180) / Math.PI;
+}
+
 function buildMemberNode(m, r) {
   const uni = normalizeMemberUniform(m);
   const fillCol = m.id === 'D' ? uni.top : (uni.top !== '#f8fafc' ? uni.top : m.color);
+  const rotDeg = facingTo2DDegrees(m.facing !== undefined ? m.facing : 0);
 
   const group = new Konva.Group({
     x: m.x,
     y: m.y,
     draggable: true
   });
+
+  // Grup penunjuk arah hadap (berputar sesuai arah hadap pasukan)
+  const dirPointer = new Konva.Group({
+    name: 'dirPointer',
+    rotation: rotDeg,
+    listening: false
+  });
+  dirPointer.add(new Konva.Line({
+    points: [0, r * 0.4, 0, r + 5],
+    stroke: '#facc15',
+    strokeWidth: 2,
+    lineCap: 'round',
+    perfectDrawEnabled: false
+  }));
+  dirPointer.add(new Konva.Circle({
+    x: 0,
+    y: r + 5,
+    radius: 2,
+    fill: '#facc15',
+    perfectDrawEnabled: false
+  }));
+  group.add(dirPointer);
 
   if (pointShape === 'person') {
     const shoulders = new Konva.Ellipse({
@@ -689,9 +718,12 @@ function buildMemberNode(m, r) {
         target.y = Math.round(node.y());
         if (target.id !== 'D' && target.customFacing !== true) {
           target.facing = getFacingToTargetAngle(target.x, target.y, targetPt.x, targetPt.y);
+          const ptr = node.findOne('.dirPointer');
+          if (ptr) ptr.rotation(facingTo2DDegrees(target.facing));
         }
       }
     });
+    troopLayer.batchDraw();
   });
 
   return group;
@@ -720,6 +752,9 @@ function renderScene(sceneIndex, animate = true) {
       const lbl = memberNodes[m.id].findOne('.labelText');
       if (lbl) lbl.text(m.label);
 
+      const ptr = memberNodes[m.id].findOne('.dirPointer');
+      if (ptr) ptr.rotation(facingTo2DDegrees(m.facing !== undefined ? m.facing : 0));
+
       if (animate) {
         memberNodes[m.id].to({ x: m.x, y: m.y, duration: 0.25 });
       } else {
@@ -736,144 +771,97 @@ function renderScene(sceneIndex, animate = true) {
   }
 }
 
-document.getElementById('btnUniformColor').addEventListener('click', () => {
+// ============================================================================
+// KONTROL ARAH ATAS, BAWAH, KIRI, KANAN & HALUAN / MELINTANG KIRI-KANAN
+// ============================================================================
+function applyDirectionAndHaluan(dirMode) {
   const sceneData = scenes[currentSceneIdx];
-  const sampleMember = selectedMemberIds.length > 0
-    ? sceneData.members.find(m => m.id === selectedMemberIds[0])
-    : sceneData.members.find(m => m.id !== 'D') || sceneData.members[0];
+  if (!sceneData || sceneData.members.length === 0) return;
 
-  if (sampleMember) {
-    const uni = normalizeMemberUniform(sampleMember);
-    document.getElementById('colorCap').value = uni.cap;
-    document.getElementById('colorTop').value = uni.top;
-    document.getElementById('colorBottom').value = uni.bottom;
-    document.getElementById('colorBoots').value = uni.boots;
+  // Jika ada titik terpilih/terblok, terapkan ke mereka; jika tidak ada, terapkan ke semua pasukan (non-Danton)
+  const targets = selectedMemberIds.length > 0
+    ? sceneData.members.filter(m => selectedMemberIds.includes(m.id))
+    : sceneData.members.filter(m => m.id !== 'D');
+
+  if (targets.length === 0) return;
+  saveHistoryState();
+
+  if (dirMode === 'atas') {
+    targets.forEach(m => {
+      m.facing = Math.PI;
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Atas (${targets.length} titik)`);
+  } else if (dirMode === 'bawah') {
+    targets.forEach(m => {
+      m.facing = 0;
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Bawah (${targets.length} titik)`);
+  } else if (dirMode === 'kiri') {
+    targets.forEach(m => {
+      m.facing = -Math.PI / 2;
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Kiri (${targets.length} titik)`);
+  } else if (dirMode === 'kanan') {
+    targets.forEach(m => {
+      m.facing = Math.PI / 2;
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Kanan (${targets.length} titik)`);
+  } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
+    const isLeft = dirMode === 'haluan_kiri';
+    const angleRad = isLeft ? -(Math.PI / 4) : (Math.PI / 4); // Putar 45 derajat
+
+    if (targets.length > 1) {
+      // Tentukan titik poros (penjuru paling kiri untuk Haluan Kiri, paling kanan untuk Haluan Kanan)
+      let pivot = targets[0];
+      targets.forEach(m => {
+        if (isLeft && m.x < pivot.x) pivot = m;
+        if (!isLeft && m.x > pivot.x) pivot = m;
+      });
+
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+
+      targets.forEach(m => {
+        const dx = m.x - pivot.x;
+        const dy = m.y - pivot.y;
+        m.x = Math.round(pivot.x + (dx * cosA - dy * sinA));
+        m.y = Math.round(pivot.y + (dx * sinA + dy * cosA));
+        m.facing = (m.facing || 0) - angleRad;
+        m.customFacing = true;
+      });
+    } else {
+      // Jika hanya 1 titik terpilih, serongkan arah hadapnya 45 derajat
+      targets[0].facing = (targets[0].facing || 0) - angleRad;
+      targets[0].customFacing = true;
+    }
+    setStatus(`${isLeft ? 'Haluan Kiri' : 'Haluan Kanan'} (${targets.length} titik)`);
   }
 
-  document.getElementById('uniformTargetText').innerText = selectedMemberIds.length > 0
-    ? `Terapkan ke ${selectedMemberIds.length} titik terpilih`
-    : "Terapkan ke seluruh pasukan";
-  document.getElementById('uniformModal').classList.remove('hidden');
-});
-
-document.getElementById('btnCancelUniform').addEventListener('click', () => {
-  document.getElementById('uniformModal').classList.add('hidden');
-});
-
-document.getElementById('btnApplyUniform').addEventListener('click', () => {
-  saveHistoryState();
-  const newUniform = {
-    cap: document.getElementById('colorCap').value,
-    top: document.getElementById('colorTop').value,
-    bottom: document.getElementById('colorBottom').value,
-    boots: document.getElementById('colorBoots').value
-  };
-
-  scenes.forEach(sc => {
-    const targets = selectedMemberIds.length > 0
-      ? sc.members.filter(m => selectedMemberIds.includes(m.id))
-      : sc.members.filter(m => m.id !== 'D');
-
-    targets.forEach(m => {
-      m.uniform = { ...newUniform };
-      m.color = newUniform.top;
-    });
+  // Perbarui tampilan 2D dan 5D secara langsung
+  targets.forEach(m => {
+    const node = memberNodes[m.id];
+    if (node) {
+      node.to({ x: m.x, y: m.y, duration: 0.25 });
+      const ptr = node.findOne('.dirPointer');
+      if (ptr) ptr.rotation(facingTo2DDegrees(m.facing));
+    }
   });
+  troopLayer.batchDraw();
 
-  document.getElementById('uniformModal').classList.add('hidden');
-  rebuildCanvas();
-  if (is5DMode) rebuild5DFieldAndTroops();
-  setStatus("Warna seragam diperbarui");
-});
+  if (is5DMode) {
+    sync5DPositions(true);
+    triggerHaptic5D(18);
+  }
+}
 
-document.getElementById('btnAddMember').addEventListener('click', () => {
-  saveHistoryState();
-  const nextNum = scenes[currentSceneIdx].members.length + 1;
-  const targetPt = getTargetPointCoords();
-  const mx = Math.round(fieldW / 2);
-  const my = Math.round(fieldH / 2);
-
-  const newMember = {
-    id: 'P' + Date.now(),
-    label: String(nextNum),
-    color: '#2563eb',
-    uniform: getDefaultUniform(false),
-    x: mx,
-    y: my,
-    facing: getFacingToTargetAngle(mx, my, targetPt.x, targetPt.y)
-  };
-  scenes.forEach(sc => sc.members.push(JSON.parse(JSON.stringify(newMember))));
-  renderScene(currentSceneIdx, false);
-  if (is5DMode) rebuild5DFieldAndTroops();
-  setStatus(`+ Titik ${nextNum}`);
-});
-
-document.getElementById('btnRenameMember').addEventListener('click', async () => {
-  if (selectedMemberIds.length !== 1) return;
-  const targetId = selectedMemberIds[0];
-  const currentMember = scenes[currentSceneIdx].members.find(m => m.id === targetId);
-  if (!currentMember) return;
-
-  const newName = await showPopup(
-    "Nama Titik Pasukan",
-    "Masukkan nomor atau nama panggilan (maks. 12 huruf):",
-    { isPrompt: true, defaultValue: currentMember.label }
-  );
-
-  if (newName === null || newName === "") return;
-
-  saveHistoryState();
-  scenes.forEach(sc => {
-    const item = sc.members.find(m => m.id === targetId);
-    if (item) item.label = newName;
+document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    applyDirectionAndHaluan(btn.getAttribute('data-dir'));
   });
-
-  rebuildCanvas();
-  setStatus(`Nama diubah: ${newName}`);
-});
-
-document.getElementById('btnDeleteSelected').addEventListener('click', async () => {
-  if (selectedMemberIds.length === 0) return;
-  const count = selectedMemberIds.length;
-  const ok = await showPopup("Hapus Titik", `Hapus ${count} titik terpilih dari semua hitungan?`, { isConfirm: true });
-  if (!ok) return;
-
-  saveHistoryState();
-  scenes.forEach(sc => {
-    sc.members = sc.members.filter(m => !selectedMemberIds.includes(m.id));
-  });
-  setSelectedMembers([]);
-  renderScene(currentSceneIdx, false);
-  if (is5DMode) rebuild5DFieldAndTroops();
-  setStatus(`${count} titik dihapus`);
-});
-
-document.getElementById('btnClearAll').addEventListener('click', async () => {
-  const ok = await showPopup("Hapus Semua", "Kosongkan seluruh titik pasukan di lapangan?", { isConfirm: true });
-  if (!ok) return;
-
-  saveHistoryState();
-  scenes = [{ name: "Hitungan 1", members: [] }];
-  modeStore[competitionMode].scenes = scenes;
-  currentSceneIdx = 0;
-  setSelectedMembers([]);
-  rebuildCanvas();
-  if (is5DMode) rebuild5DFieldAndTroops();
-  setStatus("Lapang kosong");
-});
-
-document.getElementById('btnResetPos').addEventListener('click', async () => {
-  const ok = await showPopup("Reset Formasi", `Kembalikan ke formasi awal mode ${competitionMode}?`, { isConfirm: true });
-  if (!ok) return;
-
-  saveHistoryState();
-  scenes = [{ name: "Hitungan 1", members: createDefaultFormation(competitionMode) }];
-  modeStore[competitionMode].scenes = scenes;
-  currentSceneIdx = 0;
-  setSelectedMembers([]);
-  rebuildCanvas();
-  if (is5DMode) rebuild5DFieldAndTroops();
-  setStatus("Reset selesai");
 });
 
 // ============================================================================
