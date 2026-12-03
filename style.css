@@ -314,6 +314,17 @@ input[type="number"] {
   color: #ffffff;
 }
 
+.dir-btn.mundur {
+  background: #7c2d12;
+  border-color: #f97316;
+  color: #fed7aa;
+}
+
+.dir-btn.mundur:active {
+  background: #ea580c;
+  color: #ffffff;
+}
+
 .dir-btn.haluan {
   background: #1e1b4b;
   border-color: #6366f1;
