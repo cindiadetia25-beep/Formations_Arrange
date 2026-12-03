@@ -810,6 +810,21 @@ function applyDirectionAndHaluan(dirMode) {
       m.customFacing = true;
     });
     setStatus(`Hadap Kanan (${targets.length} titik)`);
+  } else if (dirMode === 'maju') {
+    // Jarak maju 1 langkah = skala 1 meter lapangan (atau minimal 12px)
+    const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW)));
+
+    targets.forEach(m => {
+      const ang = m.facing !== undefined ? m.facing : 0;
+      // facing = 0 mengarah ke bawah (+Y), Math.PI/2 ke kanan (+X), Math.PI ke atas (-Y), -Math.PI/2 ke kiri (-X)
+      const dx = Math.sin(ang) * stepPx;
+      const dy = Math.cos(ang) * stepPx;
+
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+    });
+    setStatus(`Maju 1 langkah (${targets.length} titik)`);
+  } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
   } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
     const isLeft = dirMode === 'haluan_kiri';
     const angleRad = isLeft ? -(Math.PI / 4) : (Math.PI / 4); // Putar 45 derajat
