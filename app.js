@@ -151,6 +151,7 @@ document.getElementById('btnUndo').addEventListener('click', () => {
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   updateHistoryButtons();
+  triggerAutoSave();
   setStatus("Undo");
 });
 
@@ -163,6 +164,7 @@ document.getElementById('btnRedo').addEventListener('click', () => {
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   updateHistoryButtons();
+  triggerAutoSave();
   setStatus("Redo");
 });
 
@@ -188,6 +190,7 @@ function switchCompetitionMode(newMode) {
   drawFieldGrid();
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
   setStatus(newMode === 'LKBB' ? "Slide 1: LKBB (Danton)" : "Slide 2: RUKIBRA (Tiang Bendera)");
 }
 
@@ -223,7 +226,7 @@ function calculateCanvasDimensions() {
   const winH = window.innerHeight || 640;
 
   const maxW = Math.max(260, Math.min(winW - 24, 640));
-  const maxH = Math.max(150, Math.min(winH - 380, 325));
+  const maxH = Math.max(150, Math.min(winH - 410, 310));
   const ratio = fieldMetersL / fieldMetersW;
 
   if (maxW / maxH > ratio) {
@@ -377,7 +380,7 @@ document.getElementById('btnApplyField').addEventListener('click', () => {
 });
 
 // ============================================================================
-// BAGIAN 6: MANAJEMEN PASUKAN 2D, SERAGAM KUSTOM & BLOK TITIK
+// BAGIAN 6: MANAJEMEN PASUKAN 2D, BLOK OTOMATIS, ARAH, MAJU & HALUAN
 // ============================================================================
 function getDefaultUniform(isDanton) {
   return isDanton
@@ -399,12 +402,14 @@ document.getElementById('btnToggleShape').addEventListener('click', () => {
   setStatus(pointShape === 'person' ? "Bentuk: Orang" : "Bentuk: Lingkaran");
 });
 
-document.getElementById('btnSelectBox').addEventListener('click', () => {
-  isBlockSelectMode = !isBlockSelectMode;
-  const btn = document.getElementById('btnSelectBox');
-  btn.classList.toggle('active-mode', isBlockSelectMode);
-  setStatus(isBlockSelectMode ? "Mode Blok Aktif (Seret di 2D/5D)" : "Mode Geser Titik");
-});
+const btnSelectBoxEl = document.getElementById('btnSelectBox');
+if (btnSelectBoxEl) {
+  btnSelectBoxEl.addEventListener('click', () => {
+    isBlockSelectMode = !isBlockSelectMode;
+    btnSelectBoxEl.classList.toggle('active-mode', isBlockSelectMode);
+    setStatus(isBlockSelectMode ? "Mode Kotak Blok 5D Aktif" : "Mode Geser / Klik Blok");
+  });
+}
 
 function getTargetPointCoords() {
   const zBox = getSpecialZoneRect();
@@ -419,6 +424,10 @@ function getFacingToTargetAngle(memberX, memberY, targetX, targetY) {
   const dx = targetX - memberX;
   const dz = targetY - memberY;
   return Math.atan2(dx, dz);
+}
+
+function facingTo2DDegrees(facingRad) {
+  return -(facingRad * 180) / Math.PI;
 }
 
 function createDefaultFormation(mode = competitionMode) {
@@ -488,30 +497,41 @@ function setSelectedMembers(ids) {
   }
 }
 
+// Klik / Tap satu per satu pada titik otomatis menambah/mengurangi blok pilihan
+function toggleMemberSelection(id) {
+  if (selectedMemberIds.includes(id)) {
+    setSelectedMembers(selectedMemberIds.filter(item => item !== id));
+  } else {
+    setSelectedMembers([...selectedMemberIds, id]);
+  }
+  if (selectedMemberIds.length > 1) {
+    setStatus(`${selectedMemberIds.length} titik terblok`);
+  }
+}
+
+// Drag-Select Kotak Blok Langsung di Area Kosong Kanvas 2D (Tanpa Perlu Klik Tombol Blok)
 let selStartX = 0;
 let selStartY = 0;
 let isSelectingRect = false;
+let didDragSelectBox = false;
 
 stage.on('pointerdown', (e) => {
   if (e.target === stage) {
     const pos = stage.getPointerPosition();
     if (!pos) return;
 
-    if (isBlockSelectMode) {
-      isSelectingRect = true;
-      selStartX = pos.x;
-      selStartY = pos.y;
-      selectionRect.setAttrs({
-        x: selStartX,
-        y: selStartY,
-        width: 0,
-        height: 0,
-        visible: true
-      });
-      uiLayer.batchDraw();
-    } else {
-      setSelectedMembers([]);
-    }
+    isSelectingRect = true;
+    didDragSelectBox = false;
+    selStartX = pos.x;
+    selStartY = pos.y;
+    selectionRect.setAttrs({
+      x: selStartX,
+      y: selStartY,
+      width: 0,
+      height: 0,
+      visible: true
+    });
+    uiLayer.batchDraw();
   }
 });
 
@@ -520,11 +540,15 @@ stage.on('pointermove', () => {
   const pos = stage.getPointerPosition();
   if (!pos) return;
 
+  const w = Math.abs(pos.x - selStartX);
+  const h = Math.abs(pos.y - selStartY);
+  if (w > 5 || h > 5) didDragSelectBox = true;
+
   selectionRect.setAttrs({
     x: Math.min(selStartX, pos.x),
     y: Math.min(selStartY, pos.y),
-    width: Math.abs(pos.x - selStartX),
-    height: Math.abs(pos.y - selStartY)
+    width: w,
+    height: h
   });
   uiLayer.batchDraw();
 });
@@ -535,6 +559,11 @@ stage.on('pointerup', () => {
   const box = selectionRect.getClientRect();
   selectionRect.visible(false);
   uiLayer.batchDraw();
+
+  if (!didDragSelectBox) {
+    setSelectedMembers([]);
+    return;
+  }
 
   const matched = [];
   scenes[currentSceneIdx].members.forEach(m => {
@@ -563,12 +592,6 @@ function rebuildCanvas() {
   setSelectedMembers(validSel);
 }
 
-// Konversi sudut facing 3D ke rotasi panah 2D (dalam derajat Konva)
-function facingTo2DDegrees(facingRad) {
-  // facing 0 = bawah (+Y), PI = atas (-Y), PI/2 = kanan (+X), -PI/2 = kiri (-X)
-  return -(facingRad * 180) / Math.PI;
-}
-
 function buildMemberNode(m, r) {
   const uni = normalizeMemberUniform(m);
   const fillCol = m.id === 'D' ? uni.top : (uni.top !== '#f8fafc' ? uni.top : m.color);
@@ -580,7 +603,7 @@ function buildMemberNode(m, r) {
     draggable: true
   });
 
-  // Grup penunjuk arah hadap (berputar sesuai arah hadap pasukan)
+  // Penunjuk arah hadap pada setiap titik di 2D
   const dirPointer = new Konva.Group({
     name: 'dirPointer',
     rotation: rotDeg,
@@ -674,11 +697,24 @@ function buildMemberNode(m, r) {
     group.add(text);
   }
 
+  let wasDragged = false;
   group.on('pointerdown', (e) => {
     e.cancelBubble = true;
+    wasDragged = false;
     if (!selectedMemberIds.includes(m.id)) {
-      setSelectedMembers([m.id]);
+      toggleMemberSelection(m.id);
+      group.setAttr('alreadySelectedOnDown', false);
+    } else {
+      group.setAttr('alreadySelectedOnDown', true);
     }
+  });
+
+  group.on('pointerup', (e) => {
+    e.cancelBubble = true;
+    if (!wasDragged && group.getAttr('alreadySelectedOnDown')) {
+      toggleMemberSelection(m.id);
+    }
+    group.setAttr('alreadySelectedOnDown', false);
   });
 
   let dragStartPositions = {};
@@ -693,6 +729,7 @@ function buildMemberNode(m, r) {
   });
 
   group.on('dragmove', () => {
+    wasDragged = true;
     const origin = dragStartPositions[m.id];
     if (!origin) return;
     const dx = group.x() - origin.x;
@@ -724,6 +761,7 @@ function buildMemberNode(m, r) {
       }
     });
     troopLayer.batchDraw();
+    triggerAutoSave();
   });
 
   return group;
@@ -772,13 +810,12 @@ function renderScene(sceneIndex, animate = true) {
 }
 
 // ============================================================================
-// KONTROL ARAH ATAS, BAWAH, KIRI, KANAN & HALUAN / MELINTANG KIRI-KANAN
+// KONTROL ARAH ATAS, BAWAH, KIRI, KANAN, MAJU & HALUAN KIRI-KANAN (2D & 5D)
 // ============================================================================
 function applyDirectionAndHaluan(dirMode) {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData || sceneData.members.length === 0) return;
 
-  // Jika ada titik terpilih/terblok, terapkan ke mereka; jika tidak ada, terapkan ke semua pasukan (non-Danton)
   const targets = selectedMemberIds.length > 0
     ? sceneData.members.filter(m => selectedMemberIds.includes(m.id))
     : sceneData.members.filter(m => m.id !== 'D');
@@ -811,52 +848,56 @@ function applyDirectionAndHaluan(dirMode) {
     });
     setStatus(`Hadap Kanan (${targets.length} titik)`);
   } else if (dirMode === 'maju') {
-    // Jarak maju 1 langkah = skala 1 meter lapangan (atau minimal 12px)
     const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW)));
-
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      // facing = 0 mengarah ke bawah (+Y), Math.PI/2 ke kanan (+X), Math.PI ke atas (-Y), -Math.PI/2 ke kiri (-X)
       const dx = Math.sin(ang) * stepPx;
       const dy = Math.cos(ang) * stepPx;
-
       m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
       m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
     });
     setStatus(`Maju 1 langkah (${targets.length} titik)`);
   } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
-  } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
     const isLeft = dirMode === 'haluan_kiri';
-    const angleRad = isLeft ? -(Math.PI / 4) : (Math.PI / 4); // Putar 45 derajat
+    const rot2D = isLeft ? -(Math.PI / 4) : (Math.PI / 4);
 
     if (targets.length > 1) {
-      // Tentukan titik poros (penjuru paling kiri untuk Haluan Kiri, paling kanan untuk Haluan Kanan)
+      const avgFacing = targets[0].facing !== undefined ? targets[0].facing : 0;
+      const rightVecX = -Math.cos(avgFacing);
+      const rightVecY = Math.sin(avgFacing);
+
       let pivot = targets[0];
+      let bestScore = (pivot.x * rightVecX) + (pivot.y * rightVecY);
+
       targets.forEach(m => {
-        if (isLeft && m.x < pivot.x) pivot = m;
-        if (!isLeft && m.x > pivot.x) pivot = m;
+        const score = (m.x * rightVecX) + (m.y * rightVecY);
+        if (isLeft && score < bestScore) {
+          bestScore = score;
+          pivot = m;
+        } else if (!isLeft && score > bestScore) {
+          bestScore = score;
+          pivot = m;
+        }
       });
 
-      const cosA = Math.cos(angleRad);
-      const sinA = Math.sin(angleRad);
+      const cosA = Math.cos(rot2D);
+      const sinA = Math.sin(rot2D);
 
       targets.forEach(m => {
         const dx = m.x - pivot.x;
         const dy = m.y - pivot.y;
-        m.x = Math.round(pivot.x + (dx * cosA - dy * sinA));
-        m.y = Math.round(pivot.y + (dx * sinA + dy * cosA));
-        m.facing = (m.facing || 0) - angleRad;
+        m.x = Math.max(4, Math.min(fieldW - 4, Math.round(pivot.x + (dx * cosA - dy * sinA))));
+        m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(pivot.y + (dx * sinA + dy * cosA))));
+        m.facing = (m.facing || 0) - rot2D;
         m.customFacing = true;
       });
     } else {
-      // Jika hanya 1 titik terpilih, serongkan arah hadapnya 45 derajat
-      targets[0].facing = (targets[0].facing || 0) - angleRad;
+      targets[0].facing = (targets[0].facing || 0) - rot2D;
       targets[0].customFacing = true;
     }
     setStatus(`${isLeft ? 'Haluan Kiri' : 'Haluan Kanan'} (${targets.length} titik)`);
   }
 
-  // Perbarui tampilan 2D dan 5D secara langsung
   targets.forEach(m => {
     const node = memberNodes[m.id];
     if (node) {
@@ -871,6 +912,7 @@ function applyDirectionAndHaluan(dirMode) {
     sync5DPositions(true);
     triggerHaptic5D(18);
   }
+  triggerAutoSave();
 }
 
 document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
@@ -879,8 +921,155 @@ document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
   });
 });
 
+// Modal Pengaturan Warna Seragam
+document.getElementById('btnUniformColor').addEventListener('click', () => {
+  const sceneData = scenes[currentSceneIdx];
+  const sampleMember = selectedMemberIds.length > 0
+    ? sceneData.members.find(m => m.id === selectedMemberIds[0])
+    : sceneData.members.find(m => m.id !== 'D') || sceneData.members[0];
+
+  if (sampleMember) {
+    const uni = normalizeMemberUniform(sampleMember);
+    document.getElementById('colorCap').value = uni.cap;
+    document.getElementById('colorTop').value = uni.top;
+    document.getElementById('colorBottom').value = uni.bottom;
+    document.getElementById('colorBoots').value = uni.boots;
+  }
+
+  document.getElementById('uniformTargetText').innerText = selectedMemberIds.length > 0
+    ? `Terapkan ke ${selectedMemberIds.length} titik terpilih`
+    : "Terapkan ke seluruh pasukan";
+  document.getElementById('uniformModal').classList.remove('hidden');
+});
+
+document.getElementById('btnCancelUniform').addEventListener('click', () => {
+  document.getElementById('uniformModal').classList.add('hidden');
+});
+
+document.getElementById('btnApplyUniform').addEventListener('click', () => {
+  saveHistoryState();
+  const newUniform = {
+    cap: document.getElementById('colorCap').value,
+    top: document.getElementById('colorTop').value,
+    bottom: document.getElementById('colorBottom').value,
+    boots: document.getElementById('colorBoots').value
+  };
+
+  scenes.forEach(sc => {
+    const targets = selectedMemberIds.length > 0
+      ? sc.members.filter(m => selectedMemberIds.includes(m.id))
+      : sc.members.filter(m => m.id !== 'D');
+
+    targets.forEach(m => {
+      m.uniform = { ...newUniform };
+      m.color = newUniform.top;
+    });
+  });
+
+  document.getElementById('uniformModal').classList.add('hidden');
+  rebuildCanvas();
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus("Warna seragam diperbarui");
+});
+
+document.getElementById('btnAddMember').addEventListener('click', () => {
+  saveHistoryState();
+  const nextNum = scenes[currentSceneIdx].members.length + 1;
+  const targetPt = getTargetPointCoords();
+  const mx = Math.round(fieldW / 2);
+  const my = Math.round(fieldH / 2);
+
+  const newMember = {
+    id: 'P' + Date.now(),
+    label: String(nextNum),
+    color: '#2563eb',
+    uniform: getDefaultUniform(false),
+    x: mx,
+    y: my,
+    facing: getFacingToTargetAngle(mx, my, targetPt.x, targetPt.y)
+  };
+  scenes.forEach(sc => sc.members.push(JSON.parse(JSON.stringify(newMember))));
+  renderScene(currentSceneIdx, false);
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus(`+ Titik ${nextNum}`);
+});
+
+document.getElementById('btnRenameMember').addEventListener('click', async () => {
+  if (selectedMemberIds.length !== 1) return;
+  const targetId = selectedMemberIds[0];
+  const currentMember = scenes[currentSceneIdx].members.find(m => m.id === targetId);
+  if (!currentMember) return;
+
+  const newName = await showPopup(
+    "Nama Titik Pasukan",
+    "Masukkan nomor atau nama panggilan (maks. 12 huruf):",
+    { isPrompt: true, defaultValue: currentMember.label }
+  );
+
+  if (newName === null || newName === "") return;
+
+  saveHistoryState();
+  scenes.forEach(sc => {
+    const item = sc.members.find(m => m.id === targetId);
+    if (item) item.label = newName;
+  });
+
+  rebuildCanvas();
+  triggerAutoSave();
+  setStatus(`Nama diubah: ${newName}`);
+});
+
+document.getElementById('btnDeleteSelected').addEventListener('click', async () => {
+  if (selectedMemberIds.length === 0) return;
+  const count = selectedMemberIds.length;
+  const ok = await showPopup("Hapus Titik", `Hapus ${count} titik terpilih dari semua hitungan?`, { isConfirm: true });
+  if (!ok) return;
+
+  saveHistoryState();
+  scenes.forEach(sc => {
+    sc.members = sc.members.filter(m => !selectedMemberIds.includes(m.id));
+  });
+  setSelectedMembers([]);
+  renderScene(currentSceneIdx, false);
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus(`${count} titik dihapus`);
+});
+
+document.getElementById('btnClearAll').addEventListener('click', async () => {
+  const ok = await showPopup("Hapus Semua", "Kosongkan seluruh titik pasukan di lapangan?", { isConfirm: true });
+  if (!ok) return;
+
+  saveHistoryState();
+  scenes = [{ name: "Hitungan 1", members: [] }];
+  modeStore[competitionMode].scenes = scenes;
+  currentSceneIdx = 0;
+  setSelectedMembers([]);
+  rebuildCanvas();
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus("Lapang kosong");
+});
+
+document.getElementById('btnResetPos').addEventListener('click', async () => {
+  const ok = await showPopup("Reset Formasi", `Kembalikan ke formasi awal mode ${competitionMode}?`, { isConfirm: true });
+  if (!ok) return;
+
+  saveHistoryState();
+  scenes = [{ name: "Hitungan 1", members: createDefaultFormation(competitionMode) }];
+  modeStore[competitionMode].scenes = scenes;
+  currentSceneIdx = 0;
+  setSelectedMembers([]);
+  rebuildCanvas();
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus("Reset selesai");
+});
+
 // ============================================================================
-// BAGIAN 7: MODE SIMULASI 5D REALISTIS & RINGAN (BLOK 5D, SERAGAM & TIANG)
+// BAGIAN 7: MODE SIMULASI 5D REALISTIS & RINGAN (BLOK KLIK/KOTAK, SERAGAM & TIANG)
 // ============================================================================
 function triggerHaptic5D(ms = 16) {
   if (navigator.vibrate) {
@@ -1022,6 +1211,7 @@ function applyFacingDirection(mode) {
   });
 
   triggerHaptic5D(15);
+  triggerAutoSave();
   setStatus(selectedMemberIds.length > 0 ? `Arah ${targets.length} titik diubah` : "Arah semua pasukan diubah");
 }
 
@@ -1075,6 +1265,8 @@ function init5DScene() {
     let isBlocking5D = false;
     let blockStart5D = { x: 0, y: 0 };
     let draggedMemberId = null;
+    let clickedMember5D = null;
+    let didMove5D = false;
     let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let dragStart3DPositions = {};
     let dragOriginPoint = new THREE.Vector3();
@@ -1122,9 +1314,15 @@ function init5DScene() {
       const hits = rc.intersectObjects(allMeshes);
       if (hits.length > 0 && hits[0].object.userData.memberId) {
         draggedMemberId = hits[0].object.userData.memberId;
+        didMove5D = false;
+
         if (!selectedMemberIds.includes(draggedMemberId)) {
-          setSelectedMembers([draggedMemberId]);
+          toggleMemberSelection(draggedMemberId);
+          clickedMember5D = null;
+        } else {
+          clickedMember5D = draggedMemberId;
         }
+
         saveHistoryState();
         triggerHaptic5D(15);
 
@@ -1135,12 +1333,11 @@ function init5DScene() {
             dragStart3DPositions[id] = threeMembers[id].position.clone();
           }
         });
-        setStatus(`Geser titik ${draggedMemberId} (5D)`);
       } else {
         isDraggingCam = true;
+        didMove5D = false;
         prevPointerX = e.clientX;
         prevPointerY = e.clientY;
-        setSelectedMembers([]);
       }
     });
 
@@ -1159,6 +1356,7 @@ function init5DScene() {
       }
 
       if (draggedMemberId) {
+        didMove5D = true;
         const rc = getRaycasterFromEvent(e);
         const currentHit = new THREE.Vector3();
         if (rc.ray.intersectPlane(dragPlane, currentHit)) {
@@ -1186,6 +1384,7 @@ function init5DScene() {
       } else if (isDraggingCam) {
         const dx = e.clientX - prevPointerX;
         const dy = e.clientY - prevPointerY;
+        if (Math.hypot(dx, dy) > 4) didMove5D = true;
         prevPointerX = e.clientX;
         prevPointerY = e.clientY;
 
@@ -1224,17 +1423,29 @@ function init5DScene() {
       }
 
       if (draggedMemberId) {
-        const targetPt = getTargetPointCoords();
-        selectedMemberIds.forEach(id => {
-          const target = scenes[currentSceneIdx].members.find(item => item.id === id);
-          if (target && target.id !== 'D' && target.customFacing !== true) {
-            target.facing = getFacingToTargetAngle(target.x, target.y, targetPt.x, targetPt.y);
-          }
-        });
+        if (!didMove5D && clickedMember5D) {
+          toggleMemberSelection(clickedMember5D);
+        } else if (didMove5D) {
+          const targetPt = getTargetPointCoords();
+          selectedMemberIds.forEach(id => {
+            const target = scenes[currentSceneIdx].members.find(item => item.id === id);
+            if (target && target.id !== 'D' && target.customFacing !== true) {
+              target.facing = getFacingToTargetAngle(target.x, target.y, targetPt.x, targetPt.y);
+            }
+          });
+          setStatus("Posisi 5D tersimpan");
+          triggerAutoSave();
+        }
         draggedMemberId = null;
-        setStatus("Posisi 5D tersimpan");
+        clickedMember5D = null;
       }
-      isDraggingCam = false;
+
+      if (isDraggingCam) {
+        if (!didMove5D) {
+          setSelectedMembers([]);
+        }
+        isDraggingCam = false;
+      }
     });
   } else {
     resize5DView();
@@ -1748,6 +1959,7 @@ document.getElementById('btnAddScene').addEventListener('click', () => {
     members: JSON.parse(JSON.stringify(lastScene.members))
   });
   renderScene(scenes.length - 1);
+  triggerAutoSave();
   setStatus(`+ Hitungan ${scenes.length}`);
 });
 
@@ -1766,6 +1978,7 @@ async function renameActiveScene() {
   saveHistoryState();
   activeScene.name = newName;
   renderTimelineUI();
+  triggerAutoSave();
   setStatus(`Hitungan: ${newName}`);
 }
 
@@ -1790,6 +2003,7 @@ document.getElementById('btnDeleteScene').addEventListener('click', async () => 
   currentSceneIdx = Math.max(0, currentSceneIdx - 1);
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
   setStatus(`${targetName} dihapus`);
 });
 
@@ -1950,11 +2164,56 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
 });
 
 // ============================================================================
-// BAGIAN 10: KONEKSI DATABASE GOOGLE APPS SCRIPT (SIMPAN, MUAT & HAPUS)
+// BAGIAN 10: AUTO-SAVE & KONEKSI DATABASE GOOGLE APPS SCRIPT
 // ============================================================================
 function setStatus(msg) {
   const el = document.getElementById('statusText');
   if (el) el.innerText = msg;
+}
+
+let autoSaveTimer = null;
+
+function buildCurrentProjectPayload() {
+  modeStore[competitionMode] = { scenes, currentSceneIdx };
+  return {
+    version: 2,
+    activeMode: competitionMode,
+    LKBB: modeStore.LKBB.scenes,
+    RUKIBRA: modeStore.RUKIBRA.scenes
+  };
+}
+
+function triggerAutoSave() {
+  const nama = document.getElementById('formationName').value.trim();
+  const payloadData = buildCurrentProjectPayload();
+
+  try {
+    localStorage.setItem('paskibra_autosave_project', JSON.stringify({
+      nama,
+      dataJson: payloadData,
+      updatedAt: Date.now()
+    }));
+  } catch (e) {}
+
+  if (!nama || !APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("TEMPEL_URL")) return;
+
+  clearTimeout(autoSaveTimer);
+  setStatus("Menyimpan otomatis...");
+  autoSaveTimer = setTimeout(async () => {
+    try {
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "save", nama, dataJson: payloadData })
+      });
+      const result = await response.json();
+      if (result.status === "success") {
+        setStatus("Tersimpan otomatis ✓");
+        loadSavedFormations(true);
+      }
+    } catch (err) {
+      setStatus("Tersimpan lokal (Offline)");
+    }
+  }, 1200);
 }
 
 document.getElementById('btnSave').addEventListener('click', async () => {
@@ -1964,14 +2223,7 @@ document.getElementById('btnSave').addEventListener('click', async () => {
     return;
   }
 
-  modeStore[competitionMode] = { scenes, currentSceneIdx };
-  const payloadData = {
-    version: 2,
-    activeMode: competitionMode,
-    LKBB: modeStore.LKBB.scenes,
-    RUKIBRA: modeStore.RUKIBRA.scenes
-  };
-
+  const payloadData = buildCurrentProjectPayload();
   setStatus("Menyimpan...");
   try {
     const response = await fetch(APPS_SCRIPT_URL, {
@@ -1980,9 +2232,16 @@ document.getElementById('btnSave').addEventListener('click', async () => {
     });
     const result = await response.json();
     if (result.status === "success") {
+      try {
+        localStorage.setItem('paskibra_autosave_project', JSON.stringify({
+          nama,
+          dataJson: payloadData,
+          updatedAt: Date.now()
+        }));
+      } catch (e) {}
       setStatus("Tersimpan");
       showPopup("Berhasil", result.message);
-      loadSavedFormations();
+      loadSavedFormations(true);
     } else {
       showPopup("Gagal", result.message);
     }
@@ -1992,8 +2251,9 @@ document.getElementById('btnSave').addEventListener('click', async () => {
   }
 });
 
-async function loadSavedFormations() {
+async function loadSavedFormations(keepSelection = false) {
   if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("TEMPEL_URL")) return;
+  const currentName = document.getElementById('formationName').value.trim();
   try {
     const res = await fetch(APPS_SCRIPT_URL);
     const json = await res.json();
@@ -2005,27 +2265,26 @@ async function loadSavedFormations() {
         const opt = document.createElement('option');
         opt.value = index;
         opt.innerText = `${item.nama} (${item.tanggal})`;
+        if (keepSelection && item.nama === currentName) {
+          opt.selected = true;
+        }
         select.appendChild(opt);
       });
     }
   } catch (e) {}
 }
 
-document.getElementById('savedList').addEventListener('change', (e) => {
-  const idx = e.target.value;
-  if (idx === "") return;
-  saveHistoryState();
-  const selected = savedFormations[idx];
-  document.getElementById('formationName').value = selected.nama;
+function applyLoadedProjectData(nama, dataJson) {
+  if (nama) document.getElementById('formationName').value = nama;
 
-  if (Array.isArray(selected.dataJson)) {
-    modeStore.LKBB = { scenes: selected.dataJson, currentSceneIdx: 0 };
+  if (Array.isArray(dataJson)) {
+    modeStore.LKBB = { scenes: dataJson, currentSceneIdx: 0 };
     modeStore.RUKIBRA = { scenes: [], currentSceneIdx: 0 };
     competitionMode = 'LKBB';
-  } else if (selected.dataJson && selected.dataJson.version === 2) {
-    modeStore.LKBB = { scenes: selected.dataJson.LKBB || [], currentSceneIdx: 0 };
-    modeStore.RUKIBRA = { scenes: selected.dataJson.RUKIBRA || [], currentSceneIdx: 0 };
-    competitionMode = selected.dataJson.activeMode || 'LKBB';
+  } else if (dataJson && dataJson.version === 2) {
+    modeStore.LKBB = { scenes: dataJson.LKBB || [], currentSceneIdx: 0 };
+    modeStore.RUKIBRA = { scenes: dataJson.RUKIBRA || [], currentSceneIdx: 0 };
+    competitionMode = dataJson.activeMode || 'LKBB';
   }
 
   document.getElementById('btnModeLKBB').classList.toggle('active', competitionMode === 'LKBB');
@@ -2038,6 +2297,15 @@ document.getElementById('savedList').addEventListener('change', (e) => {
   drawFieldGrid();
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
+}
+
+document.getElementById('savedList').addEventListener('change', (e) => {
+  const idx = e.target.value;
+  if (idx === "") return;
+  saveHistoryState();
+  const selected = savedFormations[idx];
+  applyLoadedProjectData(selected.nama, selected.dataJson);
+  triggerAutoSave();
   setStatus(`Dimuat: ${selected.nama}`);
 });
 
@@ -2062,6 +2330,7 @@ document.getElementById('btnDeleteProject').addEventListener('click', async () =
     const result = await response.json();
     if (result.status === "success") {
       document.getElementById('formationName').value = "";
+      localStorage.removeItem('paskibra_autosave_project');
       setStatus("Project dihapus");
       showPopup("Terhapus", result.message);
       loadSavedFormations();
@@ -2075,15 +2344,32 @@ document.getElementById('btnDeleteProject').addEventListener('click', async () =
 });
 
 // ============================================================================
-// BAGIAN 11: INISIALISASI UTAMA SAAT HALAMAN DIMUAT
+// BAGIAN 11: INISIALISASI UTAMA SAAT HALAMAN DIMUAT (MEMULIHKAN PROYEK TERAKHIR)
 // ============================================================================
 window.addEventListener('DOMContentLoaded', () => {
   calculateCanvasDimensions();
-  modeStore.LKBB = {
-    scenes: [{ name: "Hitungan 1", members: createDefaultFormation('LKBB') }],
-    currentSceneIdx: 0
-  };
-  scenes = modeStore.LKBB.scenes;
-  renderScene(0, false);
-  loadSavedFormations();
+
+  let restored = false;
+  try {
+    const raw = localStorage.getItem('paskibra_autosave_project');
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved && saved.dataJson) {
+        applyLoadedProjectData(saved.nama || '', saved.dataJson);
+        restored = true;
+        setStatus(saved.nama ? `Melanjutkan: ${saved.nama}` : "Sesi terakhir dipulihkan");
+      }
+    }
+  } catch (e) {}
+
+  if (!restored) {
+    modeStore.LKBB = {
+      scenes: [{ name: "Hitungan 1", members: createDefaultFormation('LKBB') }],
+      currentSceneIdx: 0
+    };
+    scenes = modeStore.LKBB.scenes;
+    renderScene(0, false);
+  }
+
+  loadSavedFormations(true);
 });
