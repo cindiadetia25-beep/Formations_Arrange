@@ -303,9 +303,14 @@ input[type="number"] {
   cursor: pointer;
 }
 
-.dir-btn:active {
-  background: #0d9488;
-  border-color: #2dd4bf;
+.dir-btn.maju {
+  background: #065f46;
+  border-color: #10b981;
+  color: #a7f3d0;
+}
+
+.dir-btn.maju:active {
+  background: #059669;
   color: #ffffff;
 }
 
