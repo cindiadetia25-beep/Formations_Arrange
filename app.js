@@ -13,6 +13,7 @@ let fieldMetersW = 15;
 let fieldW = 360;
 let fieldH = 210;
 const DANTON_AREA_H = 28;
+let fieldSurfaceColor = '#9ca3af'; // Default warna lapang basket coran polos
 
 // Penyimpanan terpisah untuk 2 Slide Mode (LKBB & RUKIBRA)
 let modeStore = {
@@ -35,7 +36,7 @@ let zoom2DScale = 1;
 let undoStack = [];
 let redoStack = [];
 
-// State Audio, Rekam Suara & Perintah Suara Live Action
+// State Audio, Rekam Suara & Perintah Suara PERPANG TNI No. 57 & 58 Tahun 2018
 let audioElement = null;
 let audioCtx = null;
 let audioSourceNode = null;
@@ -45,18 +46,25 @@ let voiceChunks = [];
 let isRecordingVoice = false;
 let speechRecognition = null;
 
-// State Sikap & Gerakan Live Action Pasukan ('siap' | 'hormat' | 'istirahat' | 'jalan_tegap')
-let liveActionPosture = 'siap';
+// State Sikap & Gerakan PERPANG No. 57 & 58 Tahun 2018:
+// 'siap' | 'istirahat' | 'parade_istirahat' | 'periksa_kerapihan' | 'hormat' |
+// 'lencang_kanan' | 'lencang_kiri' | 'setengah_lencang_kanan' | 'setengah_lencang_kiri' |
+// 'lencang_depan' | 'hitung' | 'jalan_di_tempat' | 'langkah_tegap' | 'langkah_biasa' |
+// 'langkah_perlahan' | 'langkah_lari' | 'hormat_kanan' | 'hormat_kiri'
+let perpangPosture = 'siap';
+let marchModeType = 'biasa'; // 'biasa' | 'tegap' | 'perlahan' | 'lari'
 let isMarchingContinuous = false;
 let marchingInterval = null;
+let hitungStartTime = 0;
 
-// State Simulasi 5D Live Action Realistis & Ringan
+// State Simulasi 5D Manusia AI Realistis & Ringan
 let threeScene = null;
 let threeCamera = null;
 let threeRenderer = null;
 let threeMembers = {};
 let threeFlagMesh = null;
-let threeConcreteTexture = null;
+let threeCourtTexture = null;
+let threeCourtColorCached = null;
 let threeFaceTexture = null;
 let threeAnimId = null;
 
@@ -137,7 +145,7 @@ function showPopup(title, message, options = {}) {
 // BAGIAN 4: SISTEM RIWAYAT UNDO & REDO + PERPINDAHAN SLIDE LKBB / RUKIBRA
 // ============================================================================
 function saveHistoryState() {
-  undoStack.push(JSON.stringify({ competitionMode, scenes, currentSceneIdx }));
+  undoStack.push(JSON.stringify({ competitionMode, fieldSurfaceColor, scenes, currentSceneIdx }));
   if (undoStack.length > 25) undoStack.shift();
   redoStack = [];
   updateHistoryButtons();
@@ -152,10 +160,12 @@ function updateHistoryButtons() {
 
 document.getElementById('btnUndo').addEventListener('click', () => {
   if (undoStack.length === 0) return;
-  redoStack.push(JSON.stringify({ competitionMode, scenes, currentSceneIdx }));
+  redoStack.push(JSON.stringify({ competitionMode, fieldSurfaceColor, scenes, currentSceneIdx }));
   const prev = JSON.parse(undoStack.pop());
   scenes = prev.scenes;
   currentSceneIdx = prev.currentSceneIdx;
+  if (prev.fieldSurfaceColor) fieldSurfaceColor = prev.fieldSurfaceColor;
+  drawFieldGrid();
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   updateHistoryButtons();
@@ -165,10 +175,12 @@ document.getElementById('btnUndo').addEventListener('click', () => {
 
 document.getElementById('btnRedo').addEventListener('click', () => {
   if (redoStack.length === 0) return;
-  undoStack.push(JSON.stringify({ competitionMode, scenes, currentSceneIdx }));
+  undoStack.push(JSON.stringify({ competitionMode, fieldSurfaceColor, scenes, currentSceneIdx }));
   const next = JSON.parse(redoStack.pop());
   scenes = next.scenes;
   currentSceneIdx = next.currentSceneIdx;
+  if (next.fieldSurfaceColor) fieldSurfaceColor = next.fieldSurfaceColor;
+  drawFieldGrid();
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   updateHistoryButtons();
@@ -206,7 +218,7 @@ document.getElementById('btnModeLKBB').addEventListener('click', () => switchCom
 document.getElementById('btnModeRukibra').addEventListener('click', () => switchCompetitionMode('RUKIBRA'));
 
 // ============================================================================
-// BAGIAN 5: UKURAN LAPANG LANDSCAPE, KOTAK DANTON / TIANG BENDERA & SKALA
+// BAGIAN 5: UKURAN LAPANG LANDSCAPE, WARNA LAPANGAN, KOTAK D / TIANG BENDERA
 // ============================================================================
 function getMemberRadius() {
   const meterPx = Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW);
@@ -262,13 +274,12 @@ function drawFieldGrid() {
 
   const zBox = getSpecialZoneRect();
 
-  // Lapangan coran basket warna polos abu-abu beton halus
   bgLayer.add(new Konva.Rect({
     x: 0,
     y: 0,
     width: fieldW,
     height: fieldH,
-    fill: '#94a3b8'
+    fill: fieldSurfaceColor
   }));
 
   bgLayer.add(new Konva.Rect({
@@ -276,7 +287,7 @@ function drawFieldGrid() {
     y: zBox.y,
     width: zBox.width,
     height: zBox.height,
-    fill: competitionMode === 'LKBB' ? '#94a3b8' : '#64748b'
+    fill: competitionMode === 'LKBB' ? fieldSurfaceColor : '#475569'
   }));
   bgLayer.draw();
 
@@ -338,7 +349,7 @@ function drawFieldGrid() {
       text: 'D',
       fontSize: 11,
       fontStyle: 'bold',
-      fill: 'rgba(220, 38, 38, 0.55)',
+      fill: 'rgba(220, 38, 38, 0.7)',
       perfectDrawEnabled: false
     }));
   } else {
@@ -386,6 +397,33 @@ document.getElementById('btnApplyField').addEventListener('click', () => {
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   setStatus(`Lapang: ${l}m x ${w}m`);
+});
+
+// Modal Pengaturan Warna Lapangan
+document.getElementById('btnFieldColor').addEventListener('click', () => {
+  document.getElementById('colorFieldInput').value = fieldSurfaceColor;
+  document.getElementById('fieldColorModal').classList.remove('hidden');
+});
+
+document.querySelectorAll('.preset-btn[data-color]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('colorFieldInput').value = btn.getAttribute('data-color');
+  });
+});
+
+document.getElementById('btnCancelFieldColor').addEventListener('click', () => {
+  document.getElementById('fieldColorModal').classList.add('hidden');
+});
+
+document.getElementById('btnApplyFieldColor').addEventListener('click', () => {
+  saveHistoryState();
+  fieldSurfaceColor = document.getElementById('colorFieldInput').value;
+  threeCourtTexture = null; // Reset cache tekstur agar memperbarui warna baru
+  document.getElementById('fieldColorModal').classList.add('hidden');
+  drawFieldGrid();
+  if (is5DMode) rebuild5DFieldAndTroops();
+  triggerAutoSave();
+  setStatus("Warna lapang diperbarui");
 });
 
 // ============================================================================
@@ -855,9 +893,9 @@ function renderScene(sceneIndex, animate = true) {
 }
 
 // ============================================================================
-// KONTROL ARAH ATAS, BAWAH, KIRI, KANAN, MAJU, MUNDUR & HALUAN KIRI-KANAN
+// KONTROL ARAH, PERPINDAHAN LANGKAH, BELOK, HALUAN & MELINTANG (PERPANG 57/58)
 // ============================================================================
-function applyDirectionAndHaluan(dirMode, customTargets = null) {
+function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = null) {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData || sceneData.members.length === 0) return;
 
@@ -867,6 +905,8 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
 
   if (targets.length === 0) return;
   saveHistoryState();
+
+  const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW))) * stepMultiplier;
 
   if (dirMode === 'atas') {
     targets.forEach(m => {
@@ -897,7 +937,7 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
       m.facing = (m.facing || 0) + Math.PI;
       m.customFacing = true;
     });
-    setStatus(`Balik Kanan (${targets.length} titik)`);
+    setStatus(`Balik Kanan Grak (${targets.length} titik)`);
   } else if (dirMode === 'hadapkiri_relatif') {
     targets.forEach(m => {
       m.facing = (m.facing || 0) + (Math.PI / 2);
@@ -910,8 +950,19 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
       m.customFacing = true;
     });
     setStatus(`Hadap Kanan Grak (${targets.length} titik)`);
+  } else if (dirMode === 'serong_kiri') {
+    targets.forEach(m => {
+      m.facing = (m.facing || 0) + (Math.PI / 4);
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Serong Kiri Grak (${targets.length} titik)`);
+  } else if (dirMode === 'serong_kanan') {
+    targets.forEach(m => {
+      m.facing = (m.facing || 0) - (Math.PI / 4);
+      m.customFacing = true;
+    });
+    setStatus(`Hadap Serong Kanan Grak (${targets.length} titik)`);
   } else if (dirMode === 'maju') {
-    const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW)));
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
       const dx = Math.sin(ang) * stepPx;
@@ -919,9 +970,8 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
       m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
       m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
     });
-    setStatus(`Maju 1 langkah (${targets.length} titik)`);
+    setStatus(`Maju ${stepMultiplier} langkah (${targets.length} titik)`);
   } else if (dirMode === 'mundur') {
-    const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW)));
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
       const dx = Math.sin(ang) * stepPx;
@@ -929,7 +979,27 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
       m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x - dx)));
       m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y - dy)));
     });
-    setStatus(`Mundur 1 langkah (${targets.length} titik)`);
+    setStatus(`Mundur ${stepMultiplier} langkah (${targets.length} titik)`);
+  } else if (dirMode === 'geser_kanan') {
+    targets.forEach(m => {
+      const ang = m.facing !== undefined ? m.facing : 0;
+      // Vektor kanan pasukan di 2D = (-cos(ang), sin(ang))
+      const dx = -Math.cos(ang) * stepPx;
+      const dy = Math.sin(ang) * stepPx;
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+    });
+    setStatus(`Langkah ke Kanan ${stepMultiplier} langkah`);
+  } else if (dirMode === 'geser_kiri') {
+    targets.forEach(m => {
+      const ang = m.facing !== undefined ? m.facing : 0;
+      // Vektor kiri pasukan di 2D = (cos(ang), -sin(ang))
+      const dx = Math.cos(ang) * stepPx;
+      const dy = -Math.sin(ang) * stepPx;
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+    });
+    setStatus(`Langkah ke Kiri ${stepMultiplier} langkah`);
   } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
     const isLeft = dirMode === 'haluan_kiri';
     const rot2D = isLeft ? -(Math.PI / 4) : (Math.PI / 4);
@@ -990,7 +1060,7 @@ function applyDirectionAndHaluan(dirMode, customTargets = null) {
 
 document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
   btn.addEventListener('click', () => {
-    applyDirectionAndHaluan(btn.getAttribute('data-dir'));
+    applyDirectionAndHaluan(btn.getAttribute('data-dir'), 1);
   });
 });
 
@@ -1142,7 +1212,7 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
 });
 
 // ============================================================================
-// BAGIAN 7: MODE SIMULASI 5D LIVE ACTION SUPER REALISTIS & LAPANGAN BASKET
+// BAGIAN 7: MODE SIMULASI 5D KARAKTER MANUSIA AI REALISTIS & LAPANG BASKET
 // ============================================================================
 function triggerHaptic5D(ms = 16) {
   if (navigator.vibrate) {
@@ -1150,79 +1220,96 @@ function triggerHaptic5D(ms = 16) {
   }
 }
 
-// Tekstur lantai coran lapangan basket warna polos dengan pori beton halus ringan
-function createConcreteCourtTexture() {
-  if (threeConcreteTexture) return threeConcreteTexture;
+function createCourtSurfaceTexture() {
+  if (threeCourtTexture && threeCourtColorCached === fieldSurfaceColor) {
+    return threeCourtTexture;
+  }
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
 
-  // Warna coran beton abu-abu lapangan basket polos
-  ctx.fillStyle = '#9ca3af';
+  ctx.fillStyle = fieldSurfaceColor;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Serat pori beton coran yang halus dan ringan
-  for (let i = 0; i < 1400; i++) {
+  // Tekstur pori permukaan lapangan halus & ringan
+  for (let i = 0; i < 1200; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(55, 65, 81, 0.09)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.07)';
     ctx.fillRect(x, y, 2, 2);
   }
 
-  threeConcreteTexture = new THREE.CanvasTexture(c);
-  threeConcreteTexture.wrapS = THREE.RepeatWrapping;
-  threeConcreteTexture.wrapT = THREE.RepeatWrapping;
-  threeConcreteTexture.repeat.set(5, 4);
-  return threeConcreteTexture;
+  threeCourtTexture = new THREE.CanvasTexture(c);
+  threeCourtTexture.wrapS = THREE.RepeatWrapping;
+  threeCourtTexture.wrapT = THREE.RepeatWrapping;
+  threeCourtTexture.repeat.set(5, 4);
+  threeCourtColorCached = fieldSurfaceColor;
+  return threeCourtTexture;
 }
 
-// Tekstur wajah manusia realistis (mata, alis, hidung, bibir)
-function createHumanFaceTexture() {
+// Tekstur wajah karakter manusia AI realistis (gradasi kulit alami, mata berbinar, alis, hidung, bibir)
+function createAIHumanFaceTexture() {
   if (threeFaceTexture) return threeFaceTexture;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d');
 
-  // Warna kulit wajah natural
-  ctx.fillStyle = '#eab68a';
-  ctx.fillRect(0, 0, 128, 128);
+  // Gradasi kulit wajah manusia realistis
+  const skinGrad = ctx.createRadialGradient(128, 118, 18, 128, 128, 125);
+  skinGrad.addColorStop(0, '#f3c69f');
+  skinGrad.addColorStop(0.7, '#e2a77b');
+  skinGrad.addColorStop(1, '#c9885b');
+  ctx.fillStyle = skinGrad;
+  ctx.fillRect(0, 0, 256, 256);
 
-  // Rona pipi & bayangan rahang
-  ctx.fillStyle = 'rgba(180, 110, 75, 0.18)';
-  ctx.fillRect(0, 88, 128, 40);
-
-  // Alis kiri & kanan
-  ctx.fillStyle = '#1f2937';
-  ctx.fillRect(42, 46, 15, 3);
-  ctx.fillRect(71, 46, 15, 3);
-
-  // Putih mata & bola mata
-  ctx.fillStyle = '#ffffff';
+  // Alis tegas
+  ctx.fillStyle = '#1e1b18';
   ctx.beginPath();
-  ctx.ellipse(49, 54, 6, 3.2, 0, 0, Math.PI * 2);
-  ctx.ellipse(79, 54, 6, 3.2, 0, 0, Math.PI * 2);
+  ctx.roundRect(78, 92, 34, 6, 3);
+  ctx.roundRect(144, 92, 34, 6, 3);
   ctx.fill();
 
-  ctx.fillStyle = '#111827';
-  ctx.beginPath();
-  ctx.arc(49, 54, 2.5, 0, Math.PI * 2);
-  ctx.arc(79, 54, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  // Mata kiri & kanan realistis dengan iris & kilau cahaya
+  [95, 161].forEach(cx => {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(cx, 108, 12, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-  // Bayangan hidung
-  ctx.strokeStyle = 'rgba(146, 85, 52, 0.55)';
-  ctx.lineWidth = 2;
+    ctx.fillStyle = '#271c19';
+    ctx.beginPath();
+    ctx.arc(cx, 108, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx - 1.8, 106.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Bayangan batang & ujung hidung
+  ctx.strokeStyle = 'rgba(138, 79, 46, 0.45)';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(64, 54);
-  ctx.lineTo(62, 68);
-  ctx.lineTo(66, 69);
+  ctx.moveTo(128, 106);
+  ctx.lineTo(125, 134);
+  ctx.quadraticCurveTo(128, 138, 133, 134);
   ctx.stroke();
 
-  // Bibir tegas sikap siap
-  ctx.fillStyle = '#b96b58';
-  ctx.fillRect(55, 79, 18, 3.5);
+  // Bibir sikap tegas
+  ctx.fillStyle = '#b56554';
+  ctx.beginPath();
+  ctx.roundRect(108, 156, 40, 7, 3.5);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(92, 43, 34, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(110, 159.5);
+  ctx.lineTo(146, 159.5);
+  ctx.stroke();
 
   threeFaceTexture = new THREE.CanvasTexture(c);
   return threeFaceTexture;
@@ -1247,7 +1334,7 @@ document.getElementById('btnToggle5D').addEventListener('click', () => {
     btn.innerText = '🗺️ 2D';
     init5DScene();
     triggerHaptic5D(22);
-    setStatus("Mode 5D Live Action Aktif");
+    setStatus("Mode 5D Manusia AI Aktif");
   } else {
     wrapper5D.classList.add('hidden');
     camConsole.classList.add('hidden');
@@ -1264,8 +1351,8 @@ function updateCamera5DPosition() {
   const x = camDistance * Math.sin(camElevation) * Math.sin(camAzimuth);
   const y = camDistance * Math.cos(camElevation);
   const z = camDistance * Math.sin(camElevation) * Math.cos(camAzimuth);
-  threeCamera.position.set(x, Math.max(1.6, y), z);
-  threeCamera.lookAt(0, 0.75, 0);
+  threeCamera.position.set(x, Math.max(1.5, y), z);
+  threeCamera.lookAt(0, 0.85, 0);
 }
 
 document.querySelectorAll('.cam-btn[data-view]').forEach(btn => {
@@ -1347,10 +1434,10 @@ function init5DScene() {
 
   if (!threeRenderer) {
     threeScene = new THREE.Scene();
-    threeScene.background = new THREE.Color(0xdbeafe); // Langit siang cerah realistis
-    threeScene.fog = new THREE.FogExp2(0xdbeafe, 0.006);
+    threeScene.background = new THREE.Color(0xe0f2fe);
+    threeScene.fog = new THREE.FogExp2(0xe0f2fe, 0.005);
 
-    threeCamera = new THREE.PerspectiveCamera(40, fieldW / totalH, 0.1, 220);
+    threeCamera = new THREE.PerspectiveCamera(38, fieldW / totalH, 0.1, 220);
     camDistance = Math.max(fieldMetersL, fieldMetersW) * 1.1;
     updateCamera5DPosition();
 
@@ -1364,16 +1451,17 @@ function init5DScene() {
     container.innerHTML = '';
     container.appendChild(threeRenderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.92);
+    // Pencahayaan 3 titik realistis bergaya studio & lapangan terbuka
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.95);
     threeScene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
     sunLight.position.set(16, 32, 18);
     threeScene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.35);
-    rimLight.position.set(-16, 14, -14);
-    threeScene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.35);
+    fillLight.position.set(-16, 14, -14);
+    threeScene.add(fillLight);
 
     let isDraggingCam = false;
     let isBlocking5D = false;
@@ -1387,21 +1475,18 @@ function init5DScene() {
     let prevPointerX = 0;
     let prevPointerY = 0;
 
-    // Variabel Zoom Alami (Cubit 2 Jari di HP & Scroll Mouse di PC)
     let pinchStartDist5D = null;
     let pinchStartCamDist = camDistance;
 
     const selBoxEl = document.getElementById('selectionBox5D');
     const domEl = threeRenderer.domElement;
 
-    // Zoom In / Out dengan Scroll Mouse di PC / Laptop
     domEl.addEventListener('wheel', (e) => {
       e.preventDefault();
-      camDistance = Math.max(6, Math.min(65, camDistance + (e.deltaY * 0.015)));
+      camDistance = Math.max(5.5, Math.min(65, camDistance + (e.deltaY * 0.015)));
       updateCamera5DPosition();
     }, { passive: false });
 
-    // Zoom In / Out dengan Cubitan 2 Jari di HP
     domEl.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
         isDraggingCam = false;
@@ -1422,7 +1507,7 @@ function init5DScene() {
           e.touches[0].clientY - e.touches[1].clientY
         );
         const ratio = pinchStartDist5D / Math.max(10, curDist);
-        camDistance = Math.max(6, Math.min(65, pinchStartCamDist * ratio));
+        camDistance = Math.max(5.5, Math.min(65, pinchStartCamDist * ratio));
         updateCamera5DPosition();
       }
     }, { passive: false });
@@ -1563,7 +1648,7 @@ function init5DScene() {
         const matched = [];
         const rect = domEl.getBoundingClientRect();
         Object.entries(threeMembers).forEach(([id, fig]) => {
-          const worldPos = new THREE.Vector3(fig.position.x, 0.8, fig.position.z);
+          const worldPos = new THREE.Vector3(fig.position.x, 0.85, fig.position.z);
           worldPos.project(threeCamera);
           const screenX = (worldPos.x * 0.5 + 0.5) * rect.width;
           const screenY = (-worldPos.y * 0.5 + 0.5) * rect.height;
@@ -1624,31 +1709,35 @@ function resize5DView() {
   threeRenderer.setSize(fieldW, totalH);
 }
 
-// Figur Manusia Live Action Super Realistis & Ringan (Sendi Siku, Lutut, Wajah & Atribut)
+// ============================================================================
+// MODEL KARAKTER MANUSIA AI SUPER REALISTIS & RINGAN (ANATOMI & SENDI PENUH)
+// ============================================================================
 function create5DHumanFigure(member) {
   const group = new THREE.Group();
   const uni = normalizeMemberUniform(member);
-  const faceTex = createHumanFaceTexture();
+  const faceTex = createAIHumanFaceTexture();
 
-  const skinMat = new THREE.MeshLambertMaterial({ color: 0xeab68a });
-  const topMat = new THREE.MeshLambertMaterial({ color: uni.top });
-  const bottomMat = new THREE.MeshLambertMaterial({ color: uni.bottom });
-  const bootMat = new THREE.MeshPhongMaterial({ color: uni.boots, shininess: 85 });
-  const whiteAttrMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-  const goldMat = new THREE.MeshPhongMaterial({ color: 0xfacc15, shininess: 95 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2a77b, roughness: 0.65, metalness: 0.02 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+  const topMat = new THREE.MeshStandardMaterial({ color: uni.top, roughness: 0.55, metalness: 0.05 });
+  const bottomMat = new THREE.MeshStandardMaterial({ color: uni.bottom, roughness: 0.6, metalness: 0.05 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: uni.boots, roughness: 0.22, metalness: 0.35 });
+  const whiteAttrMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.75 });
+  const redRibbonMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
 
-  // Bayangan kontak halus di atas lapangan coran
+  // Bayangan kontak realistis di atas lapangan
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.32, 16),
-    new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.38 })
+    new THREE.CircleGeometry(0.32, 18),
+    new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.34 })
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
   group.add(shadow);
 
-  // Cincin indikator pilihan kuning
+  // Indikator seleksi kuning
   const selRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.28, 0.37, 20),
+    new THREE.RingGeometry(0.28, 0.37, 22),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
   selRing.rotation.x = -Math.PI / 2;
@@ -1656,62 +1745,78 @@ function create5DHumanFigure(member) {
   selRing.visible = selectedMemberIds.includes(member.id);
   group.add(selRing);
 
-  // Grup tubuh bagian atas (bisa sedikit condong alami saat berjalan/istirahat)
+  // Grup Pinggul & Tubuh Atas (Torso)
+  const pelvis = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.155, 0.165, 0.14, 14),
+    bottomMat
+  );
+  pelvis.scale.set(1.12, 1, 0.72);
+  pelvis.position.y = 0.87;
+  group.add(pelvis);
+
   const torsoGroup = new THREE.Group();
-  torsoGroup.position.y = 0.88;
+  torsoGroup.position.y = 0.93;
   group.add(torsoGroup);
 
-  // Dada bidang anatomis (silinder elips halus, bukan kotak kaku)
+  // Dada & Punggung bidang proporsional
   const chest = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.185, 0.155, 0.36, 12),
+    new THREE.CylinderGeometry(0.195, 0.155, 0.38, 16),
     topMat
   );
-  chest.scale.set(1.12, 1, 0.68);
-  chest.position.y = 0.28;
+  chest.scale.set(1.15, 1, 0.68);
+  chest.position.y = 0.26;
   torsoGroup.add(chest);
 
-  // Kerah leher putih/seragam
+  // Bahu membulat alami
+  [-0.21, 0.21].forEach(sx => {
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), topMat);
+    deltoid.scale.set(0.95, 1.15, 0.9);
+    deltoid.position.set(sx, 0.42, 0);
+    torsoGroup.add(deltoid);
+
+    // Pangkat Pundak (Epaulette)
+    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.018, 0.055), goldMat);
+    ep.position.set(sx * 0.85, 0.47, 0);
+    torsoGroup.add(ep);
+  });
+
+  // Kerah berdiri & Pita Lencana Merah Putih di dada kiri
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.085, 0.095, 0.05, 10),
-    whiteAttrMat
+    new THREE.CylinderGeometry(0.082, 0.092, 0.052, 12),
+    topMat
   );
   collar.position.y = 0.47;
   torsoGroup.add(collar);
 
-  // Pangkat pundak (epaulette) & kancing dada
-  [-0.17, 0.17].forEach(sx => {
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.06), goldMat);
-    strap.position.set(sx, 0.46, 0);
-    torsoGroup.add(strap);
+  const badgeRed = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.015), redRibbonMat);
+  badgeRed.position.set(-0.085, 0.34, 0.125);
+  const badgeWhite = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.015), whiteAttrMat);
+  badgeWhite.position.set(-0.085, 0.318, 0.125);
+  torsoGroup.add(badgeRed, badgeWhite);
+
+  // Kancing Baju Tengah (4 kancing emas)
+  [0.39, 0.31, 0.23, 0.15].forEach(by => {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), goldMat);
+    btn.position.set(0, by, 0.13);
+    torsoGroup.add(btn);
   });
 
-  // Pinggang & Kopel Putih + Kepala Gesper Kuningan
-  const waist = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.155, 0.165, 0.16, 12),
-    topMat
-  );
-  waist.scale.set(1.08, 1, 0.68);
-  waist.position.y = 0.06;
-  torsoGroup.add(waist);
-
+  // Kopel Putih & Kepala Gesper Kuningan Mengilap
   const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.168, 0.17, 0.055, 12),
+    new THREE.CylinderGeometry(0.165, 0.168, 0.056, 14),
     whiteAttrMat
   );
-  belt.scale.set(1.08, 1, 0.7);
-  belt.position.y = 0.02;
+  belt.scale.set(1.12, 1, 0.72);
+  belt.position.y = 0.03;
   torsoGroup.add(belt);
 
-  const buckle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.065, 0.052, 0.02),
-    goldMat
-  );
-  buckle.position.set(0, 0.02, 0.12);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.054, 0.02), goldMat);
+  buckle.position.set(0, 0.03, 0.125);
   torsoGroup.add(buckle);
 
-  // Leher & Kepala Manusia Anatomis dengan Tekstur Wajah
+  // Leher & Kepala Karakter Manusia AI Realistis
   const neck = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.058, 0.068, 0.09, 10),
+    new THREE.CylinderGeometry(0.056, 0.068, 0.09, 12),
     skinMat
   );
   neck.position.y = 0.52;
@@ -1722,79 +1827,87 @@ function create5DHumanFigure(member) {
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.125, 16, 14),
-    new THREE.MeshLambertMaterial({ map: faceTex })
+    new THREE.SphereGeometry(0.124, 20, 18),
+    new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.6 })
   );
-  headMesh.scale.set(0.92, 1.08, 0.98);
-  headMesh.rotation.y = -Math.PI / 2; // Arahkan tekstur wajah ke depan (+Z)
+  headMesh.scale.set(0.91, 1.08, 0.98);
+  headMesh.rotation.y = -Math.PI / 2;
   headGroup.add(headMesh);
 
+  // Rambut belakang & samping rapi
+  const backHair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.125, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
+    hairMat
+  );
+  backHair.scale.set(0.93, 1.06, 1.0);
+  backHair.rotation.x = -0.35;
+  backHair.position.set(0, 0.015, -0.012);
+  headGroup.add(backHair);
+
   // Telinga kiri & kanan
-  [-0.115, 0.115].forEach(ex => {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), skinMat);
-    ear.position.set(ex, 0, 0);
+  [-0.114, 0.114].forEach(ex => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), skinMat);
+    ear.scale.set(0.6, 1.2, 0.8);
+    ear.position.set(ex, -0.005, -0.005);
     headGroup.add(ear);
   });
 
-  // Topi Pet Paskibra Realistis (Mahkota, Pita Emas, Visor Mengilap & Emblem)
+  // Topi Pet Paskibra & Garuda Emas
   const capCrown = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.158, 0.125, 0.085, 14),
-    new THREE.MeshLambertMaterial({ color: uni.cap })
+    new THREE.CylinderGeometry(0.158, 0.124, 0.082, 16),
+    new THREE.MeshStandardMaterial({ color: uni.cap, roughness: 0.45 })
   );
-  capCrown.position.y = 0.11;
+  capCrown.position.y = 0.108;
   headGroup.add(capCrown);
 
   const capBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.128, 0.128, 0.028, 14),
-    new THREE.MeshLambertMaterial({ color: 0x0f172a })
+    new THREE.CylinderGeometry(0.127, 0.127, 0.026, 16),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
   );
   capBand.position.y = 0.068;
   headGroup.add(capBand);
 
   const visor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.135, 0.145, 0.015, 12, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
-    new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 90 })
+    new THREE.CylinderGeometry(0.135, 0.146, 0.014, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.5 })
   );
   visor.position.set(0, 0.055, 0.03);
   visor.rotation.x = 0.22;
   headGroup.add(visor);
 
-  const emblem = new THREE.Mesh(
-    new THREE.SphereGeometry(0.024, 8, 8),
-    goldMat
-  );
+  const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), goldMat);
   emblem.position.set(0, 0.105, 0.132);
   headGroup.add(emblem);
 
-  // Fungsi pembuat lengan bersendi bahu & siku (bisa melakukan gerakan Hormat, Istirahat & Langkah Tegap)
-  function buildArticulatedArm(sideSign) {
+  // Lengan Berartikulasi Halus (Bahu -> Lengan Atas -> Siku Bulat -> Lengan Bawah -> Sarung Tangan)
+  function buildAIArticulatedArm(sideSign) {
     const shoulderJoint = new THREE.Group();
     shoulderJoint.position.set(sideSign * 0.225, 0.41, 0);
 
-    const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), topMat);
-    shoulderJoint.add(shoulderBall);
-
     const upperArm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.044, 0.24, 8),
+      new THREE.CylinderGeometry(0.052, 0.044, 0.24, 10),
       topMat
     );
     upperArm.position.y = -0.12;
     shoulderJoint.add(upperArm);
+
+    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), topMat);
+    elbowBall.position.y = -0.24;
+    shoulderJoint.add(elbowBall);
 
     const elbowJoint = new THREE.Group();
     elbowJoint.position.set(0, -0.24, 0);
     shoulderJoint.add(elbowJoint);
 
     const forearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.043, 0.036, 0.23, 8),
+      new THREE.CylinderGeometry(0.043, 0.035, 0.23, 10),
       topMat
     );
     forearm.position.y = -0.115;
     elbowJoint.add(forearm);
 
-    // Sarung tangan putih Paskibra
     const hand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.045, 0.085, 0.068),
+      new THREE.BoxGeometry(0.042, 0.088, 0.068),
       whiteAttrMat
     );
     hand.position.y = -0.25;
@@ -1803,46 +1916,49 @@ function create5DHumanFigure(member) {
     return { shoulder: shoulderJoint, elbow: elbowJoint };
   }
 
-  const leftArm = buildArticulatedArm(-1);
-  const rightArm = buildArticulatedArm(1);
+  const leftArm = buildAIArticulatedArm(-1);
+  const rightArm = buildAIArticulatedArm(1);
   torsoGroup.add(leftArm.shoulder, rightArm.shoulder);
 
-  // Fungsi pembuat kaki bersendi panggul & lutut (untuk langkah tegap / langkah biasa realistis)
-  function buildArticulatedLeg(sideSign) {
+  // Kaki Berartikulasi Halus (Panggul -> Paha -> Lutut Bulat -> Betis -> Sepatu PDH Mengilap)
+  function buildAIArticulatedLeg(sideSign) {
     const hipJoint = new THREE.Group();
-    hipJoint.position.set(sideSign * 0.095, 0.86, 0);
+    hipJoint.position.set(sideSign * 0.095, 0.85, 0);
 
     const thigh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.078, 0.066, 0.40, 10),
+      new THREE.CylinderGeometry(0.082, 0.066, 0.40, 12),
       bottomMat
     );
     thigh.position.y = -0.20;
     hipJoint.add(thigh);
+
+    const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), bottomMat);
+    kneeBall.position.y = -0.40;
+    hipJoint.add(kneeBall);
 
     const kneeJoint = new THREE.Group();
     kneeJoint.position.set(0, -0.40, 0);
     hipJoint.add(kneeJoint);
 
     const shin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.064, 0.052, 0.36, 10),
+      new THREE.CylinderGeometry(0.064, 0.052, 0.36, 12),
       bottomMat
     );
     shin.position.y = -0.18;
     kneeJoint.add(shin);
 
-    // Sepatu Pantofel / Boot Mengilap
     const shoe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.115, 0.10, 0.23),
+      new THREE.BoxGeometry(0.112, 0.095, 0.235),
       bootMat
     );
-    shoe.position.set(0, -0.40, 0.045);
+    shoe.position.set(0, -0.395, 0.045);
     kneeJoint.add(shoe);
 
     return { hip: hipJoint, knee: kneeJoint };
   }
 
-  const leftLeg = buildArticulatedLeg(-1);
-  const rightLeg = buildArticulatedLeg(1);
+  const leftLeg = buildAIArticulatedLeg(-1);
+  const rightLeg = buildAIArticulatedLeg(1);
   group.add(leftLeg.hip, rightLeg.hip);
 
   group.userData = {
@@ -1964,17 +2080,15 @@ function rebuild5DFieldAndTroops() {
   threeMembers = {};
   threeFlagMesh = null;
 
-  // Pelataran coran luar lapangan basket
   const outerGround = new THREE.Mesh(
     new THREE.PlaneGeometry(fieldMetersL + 18, fieldMetersW + 18),
-    new THREE.MeshLambertMaterial({ color: 0x64748b })
+    new THREE.MeshLambertMaterial({ color: 0x475569 })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.02;
   threeScene.add(outerGround);
 
-  // Lantai lapangan basket coran warna polos (LKBB & RUKIBRA)
-  const courtTex = createConcreteCourtTexture();
+  const courtTex = createCourtSurfaceTexture();
   const plane = new THREE.Mesh(
     new THREE.PlaneGeometry(fieldMetersL, fieldMetersW),
     new THREE.MeshLambertMaterial({ map: courtTex })
@@ -1982,7 +2096,6 @@ function rebuild5DFieldAndTroops() {
   plane.rotation.x = -Math.PI / 2;
   threeScene.add(plane);
 
-  // Garis tepi putih lapangan basket
   const mainFieldBorder = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(fieldMetersL, fieldMetersW)),
     new THREE.LineBasicMaterial({ color: 0xffffff })
@@ -1991,7 +2104,6 @@ function rebuild5DFieldAndTroops() {
   mainFieldBorder.position.y = 0.015;
   threeScene.add(mainFieldBorder);
 
-  // Garis tengah lapangan basket tipis
   const centerLineGeo = new THREE.BufferGeometry().setFromPoints([
     new THREE.Vector3(0, 0.014, -fieldMetersW / 2),
     new THREE.Vector3(0, 0.014, fieldMetersW / 2)
@@ -2049,7 +2161,9 @@ function sync5DPositions(animate = true) {
   });
 }
 
-// Loop Animasi Live Action 60fps Ringan (Berjalan, Hormat, Istirahat, Jalan di Tempat)
+// ============================================================================
+// ANIMASI 5D SESUAI SELURUH GERAKAN PERPANG TNI NO. 57 & NO. 58 TAHUN 2018
+// ============================================================================
 function start5DLoop() {
   if (threeAnimId) return;
   const clock = new THREE.Clock();
@@ -2057,7 +2171,8 @@ function start5DLoop() {
   const animate = () => {
     threeAnimId = requestAnimationFrame(animate);
     const elapsed = clock.getElapsedTime();
-    const t = elapsed * 10.5;
+    const speedFactor = marchModeType === 'lari' ? 16 : (marchModeType === 'perlahan' ? 5.5 : 10.5);
+    const t = elapsed * speedFactor;
     const sceneData = scenes[currentSceneIdx];
 
     if (threeFlagMesh) {
@@ -2076,80 +2191,146 @@ function start5DLoop() {
       const dz = target.z - fig.position.z;
       const dist = Math.hypot(dx, dz);
 
+      // Reset default orientasi kepala & torso
+      fig.userData.head.rotation.set(0, 0, 0);
+      fig.userData.torso.rotation.set(0, 0, 0);
+
       if (dist > 0.03) {
-        // Gerakan melangkah maju realistis dengan tekukan lutut dan ayunan lengan
-        fig.position.x += dx * 0.085;
-        fig.position.z += dz * 0.085;
-        fig.position.y = Math.abs(Math.sin(t)) * 0.04;
+        // Gerakan melangkah / berlari sesuai jenis langkah PERPANG 57 & 58
+        const moveLerp = marchModeType === 'lari' ? 0.14 : (marchModeType === 'perlahan' ? 0.045 : 0.085);
+        fig.position.x += dx * moveLerp;
+        fig.position.z += dz * moveLerp;
+        fig.position.y = Math.abs(Math.sin(t)) * (marchModeType === 'lari' ? 0.09 : 0.04);
         fig.rotation.y = Math.atan2(dx, dz);
 
-        const swing = Math.sin(t) * 0.72;
-        fig.userData.leftHip.rotation.x = swing;
-        fig.userData.rightHip.rotation.x = -swing;
-        fig.userData.leftKnee.rotation.x = Math.max(0, -swing * 0.75);
-        fig.userData.rightKnee.rotation.x = Math.max(0, swing * 0.75);
+        const swingAmp = marchModeType === 'tegap' ? 0.85 : (marchModeType === 'lari' ? 0.95 : 0.68);
+        const swing = Math.sin(t) * swingAmp;
+        fig.userData.leftHip.rotation.set(swing, 0, 0);
+        fig.userData.rightHip.rotation.set(-swing, 0, 0);
+        fig.userData.leftKnee.rotation.set(Math.max(0, -swing * (marchModeType === 'tegap' ? 0.25 : 0.85)), 0, 0);
+        fig.userData.rightKnee.rotation.set(Math.max(0, swing * (marchModeType === 'tegap' ? 0.25 : 0.85)), 0, 0);
 
-        // Jika sambil hormat kanan saat berjalan, tangan kanan tetap sikap hormat
-        if (liveActionPosture === 'hormat') {
+        if (perpangPosture === 'hormat_kanan' || perpangPosture === 'hormat') {
+          fig.userData.head.rotation.y = -0.65; // Menoleh 45 derajat ke kanan (ke Inspektur/Dewan Juri)
           fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
-          fig.userData.leftShoulder.rotation.set(-swing * 0.95, 0, 0);
+          fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
           fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
+        } else if (perpangPosture === 'hormat_kiri') {
+          fig.userData.head.rotation.y = 0.65;
+          fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
+          fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
+          fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
+          fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
+        } else if (marchModeType === 'tegap') {
+          // Langkah Tegap: Tangan mengayun 90 derajat ke depan dan 30 derajat ke belakang
+          fig.userData.leftShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, -swing * 1.55)), 0, 0);
+          fig.userData.rightShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, swing * 1.55)), 0, 0);
+          fig.userData.leftElbow.rotation.set(-0.1, 0, 0);
+          fig.userData.rightElbow.rotation.set(-0.1, 0, 0);
+        } else if (marchModeType === 'lari') {
+          // Langkah Lari: Lengan ditekuk 90 derajat di pinggang
+          fig.userData.leftShoulder.rotation.set(-swing * 0.8, 0, 0);
+          fig.userData.rightShoulder.rotation.set(swing * 0.8, 0, 0);
+          fig.userData.leftElbow.rotation.set(-1.45, 0, 0);
+          fig.userData.rightElbow.rotation.set(-1.45, 0, 0);
         } else {
-          fig.userData.leftShoulder.rotation.set(-swing * 0.95, 0, 0);
-          fig.userData.rightShoulder.rotation.set(swing * 0.95, 0, 0);
-          fig.userData.leftElbow.rotation.set(-0.18, 0, 0);
-          fig.userData.rightElbow.rotation.set(-0.18, 0, 0);
+          // Langkah Biasa: Lengan mengayun 45 derajat ke depan dan 30 derajat ke belakang
+          fig.userData.leftShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, -swing * 0.95)), 0, 0);
+          fig.userData.rightShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, swing * 0.95)), 0, 0);
+          fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
+          fig.userData.rightElbow.rotation.set(-0.15, 0, 0);
         }
       } else {
         fig.position.x = target.x;
         fig.position.z = target.z;
-        fig.position.y = Math.sin(elapsed * 2 + idx) * 0.005;
+        fig.position.y = Math.sin(elapsed * 2.2 + idx) * 0.005;
 
         const mData = sceneData ? sceneData.members.find(item => item.id === id) : null;
         fig.rotation.y = (mData && mData.facing !== undefined) ? mData.facing : 0;
 
-        if (liveActionPosture === 'jalan_tegap') {
-          // Gerakan Jalan di Tempat Live Action
+        // Reset kaki default
+        fig.userData.leftHip.rotation.set(0, 0, 0);
+        fig.userData.rightHip.rotation.set(0, 0, 0);
+        fig.userData.leftKnee.rotation.set(0, 0, 0);
+        fig.userData.rightKnee.rotation.set(0, 0, 0);
+        fig.userData.leftShoulder.rotation.set(0, 0, 0);
+        fig.userData.rightShoulder.rotation.set(0, 0, 0);
+        fig.userData.leftElbow.rotation.set(0, 0, 0);
+        fig.userData.rightElbow.rotation.set(0, 0, 0);
+
+        if (perpangPosture === 'jalan_di_tempat') {
+          // Jalan di Tempat PERPANG: Paha diangkat rata-rata air (90 derajat) bergantian
           const march = Math.sin(t);
-          fig.userData.leftHip.rotation.x = Math.max(0, march) * 0.85;
-          fig.userData.rightHip.rotation.x = Math.max(0, -march) * 0.85;
-          fig.userData.leftKnee.rotation.x = Math.max(0, march) * 1.15;
-          fig.userData.rightKnee.rotation.x = Math.max(0, -march) * 1.15;
-          fig.userData.leftShoulder.rotation.set(0, 0, 0);
-          fig.userData.rightShoulder.rotation.set(0, 0, 0);
-          fig.userData.leftElbow.rotation.set(0, 0, 0);
-          fig.userData.rightElbow.rotation.set(0, 0, 0);
-        } else if (liveActionPosture === 'hormat') {
-          // Sikap Hormat Grak (Tangan kanan terangkat tegak ke pelipis/ujung pet)
-          fig.userData.leftHip.rotation.x = 0;
-          fig.userData.rightHip.rotation.x = 0;
-          fig.userData.leftKnee.rotation.x = 0;
-          fig.userData.rightKnee.rotation.x = 0;
-          fig.userData.leftShoulder.rotation.set(0, 0, 0);
-          fig.userData.leftElbow.rotation.set(0, 0, 0);
+          fig.userData.leftHip.rotation.x = -Math.max(0, march) * 1.35;
+          fig.userData.rightHip.rotation.x = -Math.max(0, -march) * 1.35;
+          fig.userData.leftKnee.rotation.x = Math.max(0, march) * 1.45;
+          fig.userData.rightKnee.rotation.x = Math.max(0, -march) * 1.45;
+        } else if (perpangPosture === 'hormat' || perpangPosture === 'hormat_kanan') {
+          // Hormat Grak: Tangan kanan naik ke pelipis/ujung pet
           fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
-        } else if (liveActionPosture === 'istirahat') {
-          // Sikap Istirahat di Tempat Grak (Kaki dibuka selebar bahu, tangan di belakang pinggang)
+          if (perpangPosture === 'hormat_kanan') fig.userData.head.rotation.y = -0.65;
+        } else if (perpangPosture === 'istirahat') {
+          // Istirahat di Tempat Grak: Kaki dibuka selebar bahu, tangan di belakang pinggang
           fig.userData.leftHip.rotation.set(0, 0, 0.16);
           fig.userData.rightHip.rotation.set(0, 0, -0.16);
-          fig.userData.leftKnee.rotation.x = 0;
-          fig.userData.rightKnee.rotation.x = 0;
           fig.userData.leftShoulder.rotation.set(0.35, 0, 0.15);
           fig.userData.rightShoulder.rotation.set(0.35, 0, -0.15);
           fig.userData.leftElbow.rotation.set(-0.75, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-0.75, 0, 0.45);
-        } else {
-          // Sikap Sempurna / Siap Grak
-          fig.userData.leftHip.rotation.set(0, 0, 0);
-          fig.userData.rightHip.rotation.set(0, 0, 0);
-          fig.userData.leftKnee.rotation.x = 0;
-          fig.userData.rightKnee.rotation.x = 0;
-          fig.userData.leftShoulder.rotation.set(0, 0, 0);
-          fig.userData.rightShoulder.rotation.set(0, 0, 0);
-          fig.userData.leftElbow.rotation.set(0, 0, 0);
-          fig.userData.rightElbow.rotation.set(0, 0, 0);
+        } else if (perpangPosture === 'parade_istirahat') {
+          // Parade Istirahat di Tempat: Kedua tangan dikepal di atas pinggang belakang, kepala tegak
+          fig.userData.leftHip.rotation.set(0, 0, 0.16);
+          fig.userData.rightHip.rotation.set(0, 0, -0.16);
+          fig.userData.leftShoulder.rotation.set(0.45, 0, 0.18);
+          fig.userData.rightShoulder.rotation.set(0.45, 0, -0.18);
+          fig.userData.leftElbow.rotation.set(-0.95, 0, -0.5);
+          fig.userData.rightElbow.rotation.set(-0.95, 0, 0.5);
+        } else if (perpangPosture === 'periksa_kerapihan') {
+          // Periksa Kerapihan Grak: Badan membungkuk merapikan dari sepatu naik ke topi
+          const phase = (elapsed * 1.4) % 3;
+          fig.userData.leftHip.rotation.set(0, 0, 0.15);
+          fig.userData.rightHip.rotation.set(0, 0, -0.15);
+          if (phase < 1.2) {
+            fig.userData.torso.rotation.x = 0.55;
+            fig.userData.leftShoulder.rotation.set(-0.65, 0, 0);
+            fig.userData.rightShoulder.rotation.set(-0.65, 0, 0);
+          } else if (phase < 2.2) {
+            fig.userData.torso.rotation.x = 0.12;
+            fig.userData.leftShoulder.rotation.set(-0.45, 0, -0.2);
+            fig.userData.rightShoulder.rotation.set(-0.45, 0, 0.2);
+            fig.userData.leftElbow.rotation.set(-1.1, 0, 0);
+            fig.userData.rightElbow.rotation.set(-1.1, 0, 0);
+          } else {
+            fig.userData.rightShoulder.rotation.set(-1.4, 0, -0.4);
+            fig.userData.rightElbow.rotation.set(-1.9, 0, 0.35);
+          }
+        } else if (perpangPosture === 'lencang_kanan') {
+          // Lencang Kanan Grak: Tangan kanan merentang lurus ke kanan menyentuh bahu kawan, kepala menoleh ke kanan
+          fig.userData.rightShoulder.rotation.set(0, 0, -1.52);
+          fig.userData.head.rotation.y = -1.25;
+        } else if (perpangPosture === 'lencang_kiri') {
+          // Lencang Kiri Grak: Tangan kiri merentang lurus ke kiri, kepala menoleh ke kiri
+          fig.userData.leftShoulder.rotation.set(0, 0, 1.52);
+          fig.userData.head.rotation.y = 1.25;
+        } else if (perpangPosture === 'setengah_lencang_kanan') {
+          // Setengah Lencang Kanan Grak: Tangan kanan bertolak pinggang, siku ke kanan, kepala menoleh ke kanan
+          fig.userData.rightShoulder.rotation.set(0, 0, -0.78);
+          fig.userData.rightElbow.rotation.set(0, 0, 1.45);
+          fig.userData.head.rotation.y = -1.25;
+        } else if (perpangPosture === 'setengah_lencang_kiri') {
+          // Setengah Lencang Kiri Grak: Tangan kiri bertolak pinggang, siku ke kiri, kepala menoleh ke kiri
+          fig.userData.leftShoulder.rotation.set(0, 0, 0.78);
+          fig.userData.leftElbow.rotation.set(0, 0, -1.45);
+          fig.userData.head.rotation.y = 1.25;
+        } else if (perpangPosture === 'lencang_depan') {
+          // Lencang Depan Grak: Lengan kanan lurus ke depan
+          fig.userData.rightShoulder.rotation.set(-1.52, 0, 0);
+        } else if (perpangPosture === 'hitung') {
+          // Hitung Mulai: Kepala menoleh ke kanan lalu memalingkan wajah ke depan bergiliran per saf
+          const turnWave = Math.max(0, Math.sin((elapsed - hitungStartTime) * 4 - idx * 0.45));
+          fig.userData.head.rotation.y = -turnWave * 1.15;
         }
       }
     });
@@ -2167,7 +2348,7 @@ function stop5DLoop() {
 }
 
 // ============================================================================
-// BAGIAN 8: PERINTAH SUARA LIVE ACTION DANTON & REKAM AUDIO ABA-ABA
+// BAGIAN 8: PERINTAH SUARA PERPANG TNI NO. 57 & NO. 58 TAHUN 2018 & AUDIO
 // ============================================================================
 const audioInput = document.getElementById('audioInput');
 const btnRecordVoice = document.getElementById('btnRecordVoice');
@@ -2202,69 +2383,183 @@ function stopContinuousMarching() {
   }
 }
 
-// Eksekutor Aba-aba Suara Danton secara Live Action
+function extractStepCountFromCommand(cmd) {
+  if (cmd.includes('empat') || cmd.includes('4')) return 4;
+  if (cmd.includes('tiga') || cmd.includes('3')) return 3;
+  if (cmd.includes('dua') || cmd.includes('2')) return 2;
+  return 1;
+}
+
+// Eksekutor Seluruh Aba-aba PERPANG TNI No. 57 & No. 58 Tahun 2018
 function executeDantonVoiceCommand(rawText) {
   const cmd = rawText.toLowerCase().trim();
   if (!cmd) return;
 
-  // Otomatis aktifkan tampilan 5D Live Action jika pengguna memberi aba-aba gerakan PBB
   if (!is5DMode && typeof THREE !== 'undefined') {
     document.getElementById('btnToggle5D').click();
   }
 
-  if (cmd.includes('hormat')) {
-    liveActionPosture = 'hormat';
+  // 1. Gerakan Sikap & Penjajaran di Tempat (PERPANG 57 & 58)
+  if (cmd.includes('parade istirahat')) {
+    stopContinuousMarching();
+    perpangPosture = 'parade_istirahat';
+    setStatus(`🎙️ "${rawText}" → Parade Istirahat di Tempat!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('istirahat')) {
+    stopContinuousMarching();
+    perpangPosture = 'istirahat';
+    setStatus(`🎙️ "${rawText}" → Istirahat di Tempat Grak!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('periksa kerapihan') || cmd.includes('periksa kerapian')) {
+    stopContinuousMarching();
+    perpangPosture = 'periksa_kerapihan';
+    setStatus(`🎙️ "${rawText}" → Periksa Kerapihan Grak!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('setengah lengan lencang kanan')) {
+    perpangPosture = 'setengah_lencang_kanan';
+    setStatus(`🎙️ "${rawText}" → Setengah Lengan Lencang Kanan!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('setengah lengan lencang kiri')) {
+    perpangPosture = 'setengah_lencang_kiri';
+    setStatus(`🎙️ "${rawText}" → Setengah Lengan Lencang Kiri!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('lencang kanan')) {
+    perpangPosture = 'lencang_kanan';
+    setStatus(`🎙️ "${rawText}" → Lencang Kanan Grak!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('lencang kiri')) {
+    perpangPosture = 'lencang_kiri';
+    setStatus(`🎙️ "${rawText}" → Lencang Kiri Grak!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('lencang depan')) {
+    perpangPosture = 'lencang_depan';
+    setStatus(`🎙️ "${rawText}" → Lencang Depan Grak!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('hitung')) {
+    perpangPosture = 'hitung';
+    hitungStartTime = performance.now() / 1000;
+    setStatus(`🎙️ "${rawText}" → Berhitung!`);
+    triggerHaptic5D(18);
+  } else if (cmd.includes('hormat kanan')) {
+    perpangPosture = 'hormat_kanan';
+    setStatus(`🎙️ "${rawText}" → Hormat Kanan Grak!`);
+    triggerHaptic5D(20);
+  } else if (cmd.includes('hormat kiri')) {
+    perpangPosture = 'hormat_kiri';
+    setStatus(`🎙️ "${rawText}" → Hormat Kiri Grak!`);
+    triggerHaptic5D(20);
+  } else if (cmd.includes('hormat')) {
+    perpangPosture = 'hormat';
     setStatus(`🎙️ "${rawText}" → Hormat Grak!`);
     triggerHaptic5D(20);
   } else if (cmd.includes('tegak') || cmd.includes('siap')) {
     stopContinuousMarching();
-    liveActionPosture = 'siap';
+    perpangPosture = 'siap';
+    marchModeType = 'biasa';
     setStatus(`🎙️ "${rawText}" → Sikap Sempurna!`);
     triggerHaptic5D(18);
-  } else if (cmd.includes('istirahat')) {
-    stopContinuousMarching();
-    liveActionPosture = 'istirahat';
-    setStatus(`🎙️ "${rawText}" → Istirahat di Tempat!`);
-    triggerHaptic5D(18);
+
+  // 2. Perubahan Arah di Tempat (PERPANG 57 & 58)
+  } else if (cmd.includes('balik kanan')) {
+    applyDirectionAndHaluan('balik_kanan', 1);
+    setStatus(`🎙️ "${rawText}" → Balik Kanan Grak!`);
+  } else if (cmd.includes('serong kanan')) {
+    applyDirectionAndHaluan('serong_kanan', 1);
+    setStatus(`🎙️ "${rawText}" → Hadap Serong Kanan Grak!`);
+  } else if (cmd.includes('serong kiri')) {
+    applyDirectionAndHaluan('serong_kiri', 1);
+    setStatus(`🎙️ "${rawText}" → Hadap Serong Kiri Grak!`);
+  } else if (cmd.includes('hadap kanan') || cmd.includes('belok kanan')) {
+    applyDirectionAndHaluan('hadapkanan_relatif', 1);
+    setStatus(`🎙️ "${rawText}" → Hadap / Belok Kanan!`);
+  } else if (cmd.includes('hadap kiri') || cmd.includes('belok kiri')) {
+    applyDirectionAndHaluan('hadapkiri_relatif', 1);
+    setStatus(`🎙️ "${rawText}" → Hadap / Belok Kiri!`);
+  } else if (cmd.includes('haluan kanan') || cmd.includes('melintang kanan')) {
+    applyDirectionAndHaluan('haluan_kanan', 1);
+    setStatus(`🎙️ "${rawText}" → Haluan / Melintang Kanan!`);
+  } else if (cmd.includes('haluan kiri') || cmd.includes('melintang kiri')) {
+    applyDirectionAndHaluan('haluan_kiri', 1);
+    setStatus(`🎙️ "${rawText}" → Haluan / Melintang Kiri!`);
+
+  // 3. Perpindahan Tempat Terbatas (2/3/4 Langkah ke Depan/Belakang/Kanan/Kiri)
+  } else if (cmd.includes('langkah ke depan')) {
+    const steps = extractStepCountFromCommand(cmd);
+    applyDirectionAndHaluan('maju', steps);
+    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Depan!`);
+  } else if (cmd.includes('langkah ke belakang')) {
+    const steps = extractStepCountFromCommand(cmd);
+    applyDirectionAndHaluan('mundur', steps);
+    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Belakang!`);
+  } else if (cmd.includes('langkah ke kanan')) {
+    const steps = extractStepCountFromCommand(cmd);
+    applyDirectionAndHaluan('geser_kanan', steps);
+    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Kanan!`);
+  } else if (cmd.includes('langkah ke kiri')) {
+    const steps = extractStepCountFromCommand(cmd);
+    applyDirectionAndHaluan('geser_kiri', steps);
+    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Kiri!`);
+
+  // 4. Gerakan Berjalan, Langkah Tegap, Perlahan, Lari & Henti (PERPANG 57 & 58)
   } else if (cmd.includes('jalan di tempat')) {
     stopContinuousMarching();
-    liveActionPosture = 'jalan_tegap';
-    setStatus(`🎙️ "${rawText}" → Jalan di Tempat!`);
+    perpangPosture = 'jalan_di_tempat';
+    setStatus(`🎙️ "${rawText}" → Jalan di Tempat Grak!`);
     triggerHaptic5D(20);
   } else if (cmd.includes('henti')) {
     stopContinuousMarching();
-    liveActionPosture = 'siap';
+    perpangPosture = 'siap';
+    marchModeType = 'biasa';
     setStatus(`🎙️ "${rawText}" → Henti Grak!`);
     triggerHaptic5D(25);
-  } else if (cmd.includes('balik kanan')) {
-    applyDirectionAndHaluan('balik_kanan');
-    setStatus(`🎙️ "${rawText}" → Balik Kanan!`);
-  } else if (cmd.includes('hadap kanan')) {
-    applyDirectionAndHaluan('hadapkanan_relatif');
-    setStatus(`🎙️ "${rawText}" → Hadap Kanan!`);
-  } else if (cmd.includes('hadap kiri')) {
-    applyDirectionAndHaluan('hadapkiri_relatif');
-    setStatus(`🎙️ "${rawText}" → Hadap Kiri!`);
-  } else if (cmd.includes('haluan kanan')) {
-    applyDirectionAndHaluan('haluan_kanan');
-    setStatus(`🎙️ "${rawText}" → Haluan Kanan!`);
-  } else if (cmd.includes('haluan kiri')) {
-    applyDirectionAndHaluan('haluan_kiri');
-    setStatus(`🎙️ "${rawText}" → Haluan Kiri!`);
-  } else if (cmd.includes('maju') || cmd.includes('langkah tegap')) {
-    liveActionPosture = 'siap';
-    applyDirectionAndHaluan('maju');
+  } else if (cmd.includes('langkah tegap')) {
+    perpangPosture = 'siap';
+    marchModeType = 'tegap';
+    applyDirectionAndHaluan('maju', 1);
     stopContinuousMarching();
     isMarchingContinuous = true;
     marchingInterval = setInterval(() => {
       if (!isMarchingContinuous) return;
-      applyDirectionAndHaluan('maju');
+      applyDirectionAndHaluan('maju', 1);
+    }, 950);
+    setStatus(`🎙️ "${rawText}" → Langkah Tegap Maju Jalan!`);
+  } else if (cmd.includes('langkah perlahan')) {
+    perpangPosture = 'siap';
+    marchModeType = 'perlahan';
+    applyDirectionAndHaluan('maju', 1);
+    stopContinuousMarching();
+    isMarchingContinuous = true;
+    marchingInterval = setInterval(() => {
+      if (!isMarchingContinuous) return;
+      applyDirectionAndHaluan('maju', 1);
+    }, 1300);
+    setStatus(`🎙️ "${rawText}" → Langkah Perlahan Jalan!`);
+  } else if (cmd.includes('lari')) {
+    perpangPosture = 'siap';
+    marchModeType = 'lari';
+    applyDirectionAndHaluan('maju', 1);
+    stopContinuousMarching();
+    isMarchingContinuous = true;
+    marchingInterval = setInterval(() => {
+      if (!isMarchingContinuous) return;
+      applyDirectionAndHaluan('maju', 1);
+    }, 650);
+    setStatus(`🎙️ "${rawText}" → Langkah Lari Maju Jalan!`);
+  } else if (cmd.includes('maju') || cmd.includes('langkah biasa')) {
+    perpangPosture = 'siap';
+    marchModeType = 'biasa';
+    applyDirectionAndHaluan('maju', 1);
+    stopContinuousMarching();
+    isMarchingContinuous = true;
+    marchingInterval = setInterval(() => {
+      if (!isMarchingContinuous) return;
+      applyDirectionAndHaluan('maju', 1);
     }, 950);
     setStatus(`🎙️ "${rawText}" → Maju Jalan!`);
   } else if (cmd.includes('mundur')) {
     stopContinuousMarching();
-    liveActionPosture = 'siap';
-    applyDirectionAndHaluan('mundur');
+    perpangPosture = 'siap';
+    applyDirectionAndHaluan('mundur', 1);
     setStatus(`🎙️ "${rawText}" → Mundur!`);
   } else {
     setStatus(`🎙️ Suara: "${rawText}"`);
@@ -2332,7 +2627,7 @@ btnRecordVoice.addEventListener('click', async () => {
       startLiveSpeechRecognition();
       btnRecordVoice.classList.add('recording');
       btnRecordVoice.innerText = '⏹ Stop';
-      setStatus("🎙️ Ucapkan aba-aba (mis: Hormat grak)...");
+      setStatus("🎙️ Ucapkan aba-aba PERPANG 57/58...");
       triggerHaptic5D(18);
     } catch (err) {
       showPopup("Izin Mikrofon Ditolak", "Izinkan akses mikrofon di browser untuk memberi perintah suara aba-aba.");
@@ -2439,7 +2734,8 @@ document.getElementById('btnDeleteScene').addEventListener('click', async () => 
 async function runFormationPlayback() {
   isPlaying = true;
   stopContinuousMarching();
-  liveActionPosture = 'siap';
+  perpangPosture = 'siap';
+  marchModeType = 'biasa';
 
   if (audioElement) {
     audioElement.currentTime = 0;
@@ -2455,10 +2751,15 @@ async function runFormationPlayback() {
     if (is5DMode) triggerHaptic5D(18);
 
     const scName = scenes[i].name.toLowerCase();
-    if (scName.includes('hormat')) liveActionPosture = 'hormat';
-    else if (scName.includes('istirahat')) liveActionPosture = 'istirahat';
-    else if (scName.includes('jalan di tempat')) liveActionPosture = 'jalan_tegap';
-    else liveActionPosture = 'siap';
+    if (scName.includes('hormat')) perpangPosture = 'hormat';
+    else if (scName.includes('istirahat')) perpangPosture = 'istirahat';
+    else if (scName.includes('lencang kanan')) perpangPosture = 'lencang_kanan';
+    else if (scName.includes('lencang kiri')) perpangPosture = 'lencang_kiri';
+    else if (scName.includes('jalan di tempat')) perpangPosture = 'jalan_di_tempat';
+    else perpangPosture = 'siap';
+
+    if (scName.includes('tegap')) marchModeType = 'tegap';
+    else marchModeType = 'biasa';
 
     scenes[i].members.forEach(m => {
       if (memberNodes[m.id]) {
@@ -2616,6 +2917,7 @@ function buildCurrentProjectPayload() {
   return {
     version: 2,
     activeMode: competitionMode,
+    fieldSurfaceColor,
     LKBB: modeStore.LKBB.scenes,
     RUKIBRA: modeStore.RUKIBRA.scenes
   };
@@ -2723,6 +3025,10 @@ function applyLoadedProjectData(nama, dataJson) {
     modeStore.LKBB = { scenes: dataJson.LKBB || [], currentSceneIdx: 0 };
     modeStore.RUKIBRA = { scenes: dataJson.RUKIBRA || [], currentSceneIdx: 0 };
     competitionMode = dataJson.activeMode || 'LKBB';
+    if (dataJson.fieldSurfaceColor) {
+      fieldSurfaceColor = dataJson.fieldSurfaceColor;
+      threeCourtTexture = null;
+    }
   }
 
   document.getElementById('btnModeLKBB').classList.toggle('active', competitionMode === 'LKBB');
