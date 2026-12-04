@@ -9,7 +9,7 @@
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -31,7 +31,7 @@
   </header>
 
   <!-- ====================================================================== -->
-  <!-- BAGIAN 3: SUB-TOOLBAR (MODE LKBB/RUKIBRA, UKURAN LAPANG, 5D & UNDO)    -->
+  <!-- BAGIAN 3: SUB-TOOLBAR (MODE LKBB/RUKIBRA, LAPANG, WARNA, 5D & UNDO)    -->
   <!-- ====================================================================== -->
   <section class="sub-toolbar">
     <div class="mode-switch-group">
@@ -43,10 +43,11 @@
       <span>x</span>
       <input type="number" id="fieldWidth" value="15" min="5" max="100" title="Lebar (m)">
       <button id="btnApplyField" class="btn secondary small">Set</button>
+      <button id="btnFieldColor" class="btn secondary small" title="Ganti Warna Lapangan">🎨 Lapang</button>
     </div>
     <div class="history-group">
       <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">👤</button>
-      <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D Live Action">✨ 5D</button>
+      <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D Manusia AI">✨ 5D</button>
       <button id="btnUndo" class="btn secondary small" disabled>↩</button>
       <button id="btnRedo" class="btn secondary small" disabled>↪</button>
     </div>
@@ -86,7 +87,7 @@
       <div id="canvas-container"></div>
     </div>
 
-    <!-- Wadah Simulasi 5D Live Action + Overlay Kotak Blok -->
+    <!-- Wadah Simulasi 5D Manusia AI + Overlay Kotak Blok -->
     <div id="wrapper5D" class="field-wrapper hidden">
       <div id="canvas-5d-container"></div>
       <div id="selectionBox5D" class="selection-box-5d hidden"></div>
@@ -126,7 +127,7 @@
       <button id="btnAddScene" class="btn add small">+ Hitungan</button>
       <button id="btnRenameScene" class="btn secondary small" title="Ubah Nama Hitungan Aktif">✎ Hitungan</button>
       <button id="btnDeleteScene" class="btn danger small" title="Hapus Hitungan Aktif">🗑️ Hitungan</button>
-      <button id="btnRecordVoice" class="btn rose small" title="Perintah Suara Live Action & Rekam Aba-aba Danton">🎙️ Suara</button>
+      <button id="btnRecordVoice" class="btn rose small" title="Perintah Suara Perpang 57 & 58 Tahun 2018">🎙️ Suara</button>
       <button id="btnAudio" class="btn purple small" title="Pilih File Lagu/Audio">🎵 File</button>
       <button id="btnExportVideo" class="btn teal small" title="Download Video HD 1080p">⬇ Video HD</button>
       <input type="file" id="audioInput" accept="audio/*" class="hidden">
@@ -140,7 +141,7 @@
   </footer>
 
   <!-- ====================================================================== -->
-  <!-- BAGIAN 6: MODAL POP-UP UMUM & MODAL KUSTOM WARNA SERAGAM               -->
+  <!-- BAGIAN 6: MODAL POP-UP UMUM, WARNA SERAGAM & WARNA LAPANGAN            -->
   <!-- ====================================================================== -->
   <div id="customModal" class="modal-overlay hidden">
     <div class="modal-box">
@@ -154,7 +155,7 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan Warna Seragam Lengkap (Topi, Atasan, Bawahan, Sepatu) -->
+  <!-- Modal Pengaturan Warna Seragam Lengkap -->
   <div id="uniformModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3>Kustom Warna Seragam</h3>
@@ -184,10 +185,34 @@
     </div>
   </div>
 
+  <!-- Modal Pengaturan Warna Lapangan -->
+  <div id="fieldColorModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3>Pilih Warna Lapangan</h3>
+      <p>Berlaku untuk tampilan 2D & 5D (LKBB & RUKIBRA)</p>
+      <div class="preset-colors">
+        <button type="button" class="preset-btn" data-color="#9ca3af" style="background:#9ca3af;color:#0f172a;">Coran Polos</button>
+        <button type="button" class="preset-btn" data-color="#1b4332" style="background:#1b4332;color:#fff;">Rumput Hijau</button>
+        <button type="button" class="preset-btn" data-color="#334155" style="background:#334155;color:#fff;">Aspal Gelap</button>
+        <button type="button" class="preset-btn" data-color="#991b1b" style="background:#991b1b;color:#fff;">Lapang Merah</button>
+      </div>
+      <div class="uniform-grid">
+        <label class="color-row">
+          <span>🎨 Warna Custom</span>
+          <input type="color" id="colorFieldInput" value="#9ca3af">
+        </label>
+      </div>
+      <div class="modal-buttons">
+        <button id="btnCancelFieldColor" class="btn secondary">Batal</button>
+        <button id="btnApplyFieldColor" class="btn primary">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ====================================================================== -->
   <!-- BAGIAN 7: SCRIPT UTAMA & REGISTRASI SERVICE WORKER                     -->
   <!-- ====================================================================== -->
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
