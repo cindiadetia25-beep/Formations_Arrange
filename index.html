@@ -9,7 +9,7 @@
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -46,7 +46,7 @@
     </div>
     <div class="history-group">
       <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">👤</button>
-      <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D Realistis">✨ 5D</button>
+      <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D Live Action">✨ 5D</button>
       <button id="btnUndo" class="btn secondary small" disabled>↩</button>
       <button id="btnRedo" class="btn secondary small" disabled>↪</button>
     </div>
@@ -69,8 +69,6 @@
         <button class="cam-btn" data-view="belakang" title="Sudut Belakang">Belakang</button>
         <button class="cam-btn" data-view="danton" title="Sudut Sisi Danton / Tiang">Depan D/Tiang</button>
         <button class="cam-btn" data-view="atas" title="Tampak Atas">Atas</button>
-        <button id="btnCamZoomIn" class="cam-btn" title="Perbesar">+</button>
-        <button id="btnCamZoomOut" class="cam-btn" title="Perkecil">−</button>
       </div>
       <div class="console-row">
         <span class="console-tag">Hadap:</span>
@@ -88,16 +86,15 @@
       <div id="canvas-container"></div>
     </div>
 
-    <!-- Wadah Simulasi 5D Realistis + Overlay Kotak Blok -->
+    <!-- Wadah Simulasi 5D Live Action + Overlay Kotak Blok -->
     <div id="wrapper5D" class="field-wrapper hidden">
       <div id="canvas-5d-container"></div>
       <div id="selectionBox5D" class="selection-box-5d hidden"></div>
     </div>
 
     <!-- Alat Cepat Pasukan, Blok Seleksi & Kustom Seragam -->
-    <!-- Alat Cepat Pasukan, Blok Seleksi & Kustom Seragam -->
     <div class="quick-tools">
-      <button id="btnSelectBox" class="btn secondary small" title="Seret Kotak untuk Blok Banyak Titik (2D & 5D)">⬚ Blok</button>
+      <button id="btnSelectBox" class="btn secondary small" title="Seret Kotak untuk Blok Banyak Titik di 5D">⬚ Blok</button>
       <button id="btnUniformColor" class="btn secondary small" title="Ganti Warna Topi, Baju, Celana & Sepatu">🎨 Seragam</button>
       <button id="btnAddMember" class="btn secondary small">+ Pasukan</button>
       <button id="btnRenameMember" class="btn secondary small" disabled>✎ Nama</button>
@@ -106,8 +103,6 @@
       <button id="btnResetPos" class="btn secondary small">Reset</button>
     </div>
 
-    <!-- Panel Kontrol Arah Hadap & Haluan (Berlaku untuk Perorangan Maupun Blok di 2D & 5D) -->
-   <!-- Panel Kontrol Arah Hadap, Maju & Haluan (Berlaku untuk Perorangan Maupun Blok di 2D & 5D) -->
     <!-- Panel Kontrol Arah Hadap, Maju, Mundur & Haluan -->
     <div class="direction-tools">
       <span class="dir-label">Arah:</span>
@@ -131,7 +126,7 @@
       <button id="btnAddScene" class="btn add small">+ Hitungan</button>
       <button id="btnRenameScene" class="btn secondary small" title="Ubah Nama Hitungan Aktif">✎ Hitungan</button>
       <button id="btnDeleteScene" class="btn danger small" title="Hapus Hitungan Aktif">🗑️ Hitungan</button>
-      <button id="btnRecordVoice" class="btn rose small" title="Rekam Suara Aba-aba Danton">🎙️ Suara</button>
+      <button id="btnRecordVoice" class="btn rose small" title="Perintah Suara Live Action & Rekam Aba-aba Danton">🎙️ Suara</button>
       <button id="btnAudio" class="btn purple small" title="Pilih File Lagu/Audio">🎵 File</button>
       <button id="btnExportVideo" class="btn teal small" title="Download Video HD 1080p">⬇ Video HD</button>
       <input type="file" id="audioInput" accept="audio/*" class="hidden">
@@ -192,7 +187,7 @@
   <!-- ====================================================================== -->
   <!-- BAGIAN 7: SCRIPT UTAMA & REGISTRASI SERVICE WORKER                     -->
   <!-- ====================================================================== -->
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
