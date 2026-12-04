@@ -415,7 +415,7 @@ input[type="number"] {
 }
 
 /* ========================================================================== */
-/* BAGIAN 6: CUSTOM POP-UP MODAL & KUSTOM WARNA SERAGAM                       */
+/* BAGIAN 6: CUSTOM POP-UP MODAL, WARNA SERAGAM & WARNA LAPANGAN              */
 /* ========================================================================== */
 .modal-overlay {
   position: fixed;
@@ -461,6 +461,22 @@ input[type="number"] {
   padding: 8px 10px !important;
   font-size: 0.9rem !important;
   text-align: center;
+}
+
+.preset-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.preset-btn {
+  padding: 7px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .uniform-grid {
