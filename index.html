@@ -9,7 +9,7 @@
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -111,6 +111,8 @@
       <button class="dir-btn" data-dir="bawah" title="Hadap Bawah (Ke Danton/Tiang)">⬇ Bawah</button>
       <button class="dir-btn" data-dir="kiri" title="Hadap Kiri">⬅ Kiri</button>
       <button class="dir-btn" data-dir="kanan" title="Hadap Kanan (Ke DP)">➡ Kanan</button>
+      <button class="dir-btn" data-dir="serong_kiri">↖ Serong Kiri</button>
+      <button class="dir-btn" data-dir="serong_kanan">↗ Serong Kanan</button>
       <button class="dir-btn maju" data-dir="maju" title="Majukan Titik Sesuai Arah Hadap">⏩ Maju</button>
       <button class="dir-btn mundur" data-dir="mundur" title="Mundurkan Titik Berlawanan Arah Hadap">⏪ Mundur</button>
       <button class="dir-btn haluan" data-dir="haluan_kiri" title="Haluan / Melintang Kiri">↖ Haluan Kiri</button>
@@ -212,7 +214,7 @@
   <!-- ====================================================================== -->
   <!-- BAGIAN 7: SCRIPT UTAMA & REGISTRASI SERVICE WORKER                     -->
   <!-- ====================================================================== -->
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
