@@ -46,13 +46,9 @@ let voiceChunks = [];
 let isRecordingVoice = false;
 let speechRecognition = null;
 
-// State Sikap & Gerakan PERPANG No. 57 & 58 Tahun 2018:
-// 'siap' | 'istirahat' | 'parade_istirahat' | 'periksa_kerapihan' | 'hormat' |
-// 'lencang_kanan' | 'lencang_kiri' | 'setengah_lencang_kanan' | 'setengah_lencang_kiri' |
-// 'lencang_depan' | 'hitung' | 'jalan_di_tempat' | 'langkah_tegap' | 'langkah_biasa' |
-// 'langkah_perlahan' | 'langkah_lari' | 'hormat_kanan' | 'hormat_kiri'
+// State Sikap & Gerakan PERPANG No. 57 & 58 Tahun 2018
 let perpangPosture = 'siap';
-let marchModeType = 'biasa'; // 'biasa' | 'tegap' | 'perlahan' | 'lari'
+let marchModeType = 'biasa';
 let isMarchingContinuous = false;
 let marchingInterval = null;
 let hitungStartTime = 0;
@@ -418,7 +414,7 @@ document.getElementById('btnCancelFieldColor').addEventListener('click', () => {
 document.getElementById('btnApplyFieldColor').addEventListener('click', () => {
   saveHistoryState();
   fieldSurfaceColor = document.getElementById('colorFieldInput').value;
-  threeCourtTexture = null; // Reset cache tekstur agar memperbarui warna baru
+  threeCourtTexture = null;
   document.getElementById('fieldColorModal').classList.add('hidden');
   drawFieldGrid();
   if (is5DMode) rebuild5DFieldAndTroops();
@@ -983,7 +979,6 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
   } else if (dirMode === 'geser_kanan') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      // Vektor kanan pasukan di 2D = (-cos(ang), sin(ang))
       const dx = -Math.cos(ang) * stepPx;
       const dy = Math.sin(ang) * stepPx;
       m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
@@ -993,7 +988,6 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
   } else if (dirMode === 'geser_kiri') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      // Vektor kiri pasukan di 2D = (cos(ang), -sin(ang))
       const dx = Math.cos(ang) * stepPx;
       const dy = -Math.sin(ang) * stepPx;
       m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
@@ -1232,7 +1226,6 @@ function createCourtSurfaceTexture() {
   ctx.fillStyle = fieldSurfaceColor;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Tekstur pori permukaan lapangan halus & ringan
   for (let i = 0; i < 1200; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
@@ -1248,7 +1241,6 @@ function createCourtSurfaceTexture() {
   return threeCourtTexture;
 }
 
-// Tekstur wajah karakter manusia AI realistis (gradasi kulit alami, mata berbinar, alis, hidung, bibir)
 function createAIHumanFaceTexture() {
   if (threeFaceTexture) return threeFaceTexture;
   const c = document.createElement('canvas');
@@ -1256,7 +1248,6 @@ function createAIHumanFaceTexture() {
   c.height = 256;
   const ctx = c.getContext('2d');
 
-  // Gradasi kulit wajah manusia realistis
   const skinGrad = ctx.createRadialGradient(128, 118, 18, 128, 128, 125);
   skinGrad.addColorStop(0, '#f3c69f');
   skinGrad.addColorStop(0.7, '#e2a77b');
@@ -1264,14 +1255,12 @@ function createAIHumanFaceTexture() {
   ctx.fillStyle = skinGrad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Alis tegas
   ctx.fillStyle = '#1e1b18';
   ctx.beginPath();
   ctx.roundRect(78, 92, 34, 6, 3);
   ctx.roundRect(144, 92, 34, 6, 3);
   ctx.fill();
 
-  // Mata kiri & kanan realistis dengan iris & kilau cahaya
   [95, 161].forEach(cx => {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -1289,7 +1278,6 @@ function createAIHumanFaceTexture() {
     ctx.fill();
   });
 
-  // Bayangan batang & ujung hidung
   ctx.strokeStyle = 'rgba(138, 79, 46, 0.45)';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -1298,7 +1286,6 @@ function createAIHumanFaceTexture() {
   ctx.quadraticCurveTo(128, 138, 133, 134);
   ctx.stroke();
 
-  // Bibir sikap tegas
   ctx.fillStyle = '#b56554';
   ctx.beginPath();
   ctx.roundRect(108, 156, 40, 7, 3.5);
@@ -1451,7 +1438,6 @@ function init5DScene() {
     container.innerHTML = '';
     container.appendChild(threeRenderer.domElement);
 
-    // Pencahayaan 3 titik realistis bergaya studio & lapangan terbuka
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.95);
     threeScene.add(hemiLight);
 
@@ -1726,7 +1712,6 @@ function create5DHumanFigure(member) {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.75 });
   const redRibbonMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
 
-  // Bayangan kontak realistis di atas lapangan
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.32, 18),
     new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.34 })
@@ -1735,7 +1720,6 @@ function create5DHumanFigure(member) {
   shadow.position.y = 0.015;
   group.add(shadow);
 
-  // Indikator seleksi kuning
   const selRing = new THREE.Mesh(
     new THREE.RingGeometry(0.28, 0.37, 22),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
@@ -1745,7 +1729,6 @@ function create5DHumanFigure(member) {
   selRing.visible = selectedMemberIds.includes(member.id);
   group.add(selRing);
 
-  // Grup Pinggul & Tubuh Atas (Torso)
   const pelvis = new THREE.Mesh(
     new THREE.CylinderGeometry(0.155, 0.165, 0.14, 14),
     bottomMat
@@ -1758,7 +1741,6 @@ function create5DHumanFigure(member) {
   torsoGroup.position.y = 0.93;
   group.add(torsoGroup);
 
-  // Dada & Punggung bidang proporsional
   const chest = new THREE.Mesh(
     new THREE.CylinderGeometry(0.195, 0.155, 0.38, 16),
     topMat
@@ -1767,20 +1749,17 @@ function create5DHumanFigure(member) {
   chest.position.y = 0.26;
   torsoGroup.add(chest);
 
-  // Bahu membulat alami
   [-0.21, 0.21].forEach(sx => {
     const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), topMat);
     deltoid.scale.set(0.95, 1.15, 0.9);
     deltoid.position.set(sx, 0.42, 0);
     torsoGroup.add(deltoid);
 
-    // Pangkat Pundak (Epaulette)
     const ep = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.018, 0.055), goldMat);
     ep.position.set(sx * 0.85, 0.47, 0);
     torsoGroup.add(ep);
   });
 
-  // Kerah berdiri & Pita Lencana Merah Putih di dada kiri
   const collar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.082, 0.092, 0.052, 12),
     topMat
@@ -1794,14 +1773,12 @@ function create5DHumanFigure(member) {
   badgeWhite.position.set(-0.085, 0.318, 0.125);
   torsoGroup.add(badgeRed, badgeWhite);
 
-  // Kancing Baju Tengah (4 kancing emas)
   [0.39, 0.31, 0.23, 0.15].forEach(by => {
     const btn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), goldMat);
     btn.position.set(0, by, 0.13);
     torsoGroup.add(btn);
   });
 
-  // Kopel Putih & Kepala Gesper Kuningan Mengilap
   const belt = new THREE.Mesh(
     new THREE.CylinderGeometry(0.165, 0.168, 0.056, 14),
     whiteAttrMat
@@ -1814,7 +1791,6 @@ function create5DHumanFigure(member) {
   buckle.position.set(0, 0.03, 0.125);
   torsoGroup.add(buckle);
 
-  // Leher & Kepala Karakter Manusia AI Realistis
   const neck = new THREE.Mesh(
     new THREE.CylinderGeometry(0.056, 0.068, 0.09, 12),
     skinMat
@@ -1834,7 +1810,6 @@ function create5DHumanFigure(member) {
   headMesh.rotation.y = -Math.PI / 2;
   headGroup.add(headMesh);
 
-  // Rambut belakang & samping rapi
   const backHair = new THREE.Mesh(
     new THREE.SphereGeometry(0.125, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
     hairMat
@@ -1844,7 +1819,6 @@ function create5DHumanFigure(member) {
   backHair.position.set(0, 0.015, -0.012);
   headGroup.add(backHair);
 
-  // Telinga kiri & kanan
   [-0.114, 0.114].forEach(ex => {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), skinMat);
     ear.scale.set(0.6, 1.2, 0.8);
@@ -1852,7 +1826,6 @@ function create5DHumanFigure(member) {
     headGroup.add(ear);
   });
 
-  // Topi Pet Paskibra & Garuda Emas
   const capCrown = new THREE.Mesh(
     new THREE.CylinderGeometry(0.158, 0.124, 0.082, 16),
     new THREE.MeshStandardMaterial({ color: uni.cap, roughness: 0.45 })
@@ -1879,7 +1852,6 @@ function create5DHumanFigure(member) {
   emblem.position.set(0, 0.105, 0.132);
   headGroup.add(emblem);
 
-  // Lengan Berartikulasi Halus (Bahu -> Lengan Atas -> Siku Bulat -> Lengan Bawah -> Sarung Tangan)
   function buildAIArticulatedArm(sideSign) {
     const shoulderJoint = new THREE.Group();
     shoulderJoint.position.set(sideSign * 0.225, 0.41, 0);
@@ -1920,7 +1892,6 @@ function create5DHumanFigure(member) {
   const rightArm = buildAIArticulatedArm(1);
   torsoGroup.add(leftArm.shoulder, rightArm.shoulder);
 
-  // Kaki Berartikulasi Halus (Panggul -> Paha -> Lutut Bulat -> Betis -> Sepatu PDH Mengilap)
   function buildAIArticulatedLeg(sideSign) {
     const hipJoint = new THREE.Group();
     hipJoint.position.set(sideSign * 0.095, 0.85, 0);
@@ -2191,12 +2162,10 @@ function start5DLoop() {
       const dz = target.z - fig.position.z;
       const dist = Math.hypot(dx, dz);
 
-      // Reset default orientasi kepala & torso
       fig.userData.head.rotation.set(0, 0, 0);
       fig.userData.torso.rotation.set(0, 0, 0);
 
       if (dist > 0.03) {
-        // Gerakan melangkah / berlari sesuai jenis langkah PERPANG 57 & 58
         const moveLerp = marchModeType === 'lari' ? 0.14 : (marchModeType === 'perlahan' ? 0.045 : 0.085);
         fig.position.x += dx * moveLerp;
         fig.position.z += dz * moveLerp;
@@ -2211,7 +2180,7 @@ function start5DLoop() {
         fig.userData.rightKnee.rotation.set(Math.max(0, swing * (marchModeType === 'tegap' ? 0.25 : 0.85)), 0, 0);
 
         if (perpangPosture === 'hormat_kanan' || perpangPosture === 'hormat') {
-          fig.userData.head.rotation.y = -0.65; // Menoleh 45 derajat ke kanan (ke Inspektur/Dewan Juri)
+          fig.userData.head.rotation.y = -0.65;
           fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
           fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
@@ -2223,19 +2192,16 @@ function start5DLoop() {
           fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
           fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
         } else if (marchModeType === 'tegap') {
-          // Langkah Tegap: Tangan mengayun 90 derajat ke depan dan 30 derajat ke belakang
           fig.userData.leftShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, -swing * 1.55)), 0, 0);
           fig.userData.rightShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, swing * 1.55)), 0, 0);
           fig.userData.leftElbow.rotation.set(-0.1, 0, 0);
           fig.userData.rightElbow.rotation.set(-0.1, 0, 0);
         } else if (marchModeType === 'lari') {
-          // Langkah Lari: Lengan ditekuk 90 derajat di pinggang
           fig.userData.leftShoulder.rotation.set(-swing * 0.8, 0, 0);
           fig.userData.rightShoulder.rotation.set(swing * 0.8, 0, 0);
           fig.userData.leftElbow.rotation.set(-1.45, 0, 0);
           fig.userData.rightElbow.rotation.set(-1.45, 0, 0);
         } else {
-          // Langkah Biasa: Lengan mengayun 45 derajat ke depan dan 30 derajat ke belakang
           fig.userData.leftShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, -swing * 0.95)), 0, 0);
           fig.userData.rightShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, swing * 0.95)), 0, 0);
           fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
@@ -2249,7 +2215,6 @@ function start5DLoop() {
         const mData = sceneData ? sceneData.members.find(item => item.id === id) : null;
         fig.rotation.y = (mData && mData.facing !== undefined) ? mData.facing : 0;
 
-        // Reset kaki default
         fig.userData.leftHip.rotation.set(0, 0, 0);
         fig.userData.rightHip.rotation.set(0, 0, 0);
         fig.userData.leftKnee.rotation.set(0, 0, 0);
@@ -2260,19 +2225,16 @@ function start5DLoop() {
         fig.userData.rightElbow.rotation.set(0, 0, 0);
 
         if (perpangPosture === 'jalan_di_tempat') {
-          // Jalan di Tempat PERPANG: Paha diangkat rata-rata air (90 derajat) bergantian
           const march = Math.sin(t);
           fig.userData.leftHip.rotation.x = -Math.max(0, march) * 1.35;
           fig.userData.rightHip.rotation.x = -Math.max(0, -march) * 1.35;
           fig.userData.leftKnee.rotation.x = Math.max(0, march) * 1.45;
           fig.userData.rightKnee.rotation.x = Math.max(0, -march) * 1.45;
         } else if (perpangPosture === 'hormat' || perpangPosture === 'hormat_kanan') {
-          // Hormat Grak: Tangan kanan naik ke pelipis/ujung pet
           fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
           if (perpangPosture === 'hormat_kanan') fig.userData.head.rotation.y = -0.65;
         } else if (perpangPosture === 'istirahat') {
-          // Istirahat di Tempat Grak: Kaki dibuka selebar bahu, tangan di belakang pinggang
           fig.userData.leftHip.rotation.set(0, 0, 0.16);
           fig.userData.rightHip.rotation.set(0, 0, -0.16);
           fig.userData.leftShoulder.rotation.set(0.35, 0, 0.15);
@@ -2280,7 +2242,6 @@ function start5DLoop() {
           fig.userData.leftElbow.rotation.set(-0.75, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-0.75, 0, 0.45);
         } else if (perpangPosture === 'parade_istirahat') {
-          // Parade Istirahat di Tempat: Kedua tangan dikepal di atas pinggang belakang, kepala tegak
           fig.userData.leftHip.rotation.set(0, 0, 0.16);
           fig.userData.rightHip.rotation.set(0, 0, -0.16);
           fig.userData.leftShoulder.rotation.set(0.45, 0, 0.18);
@@ -2288,7 +2249,6 @@ function start5DLoop() {
           fig.userData.leftElbow.rotation.set(-0.95, 0, -0.5);
           fig.userData.rightElbow.rotation.set(-0.95, 0, 0.5);
         } else if (perpangPosture === 'periksa_kerapihan') {
-          // Periksa Kerapihan Grak: Badan membungkuk merapikan dari sepatu naik ke topi
           const phase = (elapsed * 1.4) % 3;
           fig.userData.leftHip.rotation.set(0, 0, 0.15);
           fig.userData.rightHip.rotation.set(0, 0, -0.15);
@@ -2307,28 +2267,22 @@ function start5DLoop() {
             fig.userData.rightElbow.rotation.set(-1.9, 0, 0.35);
           }
         } else if (perpangPosture === 'lencang_kanan') {
-          // Lencang Kanan Grak: Tangan kanan merentang lurus ke kanan menyentuh bahu kawan, kepala menoleh ke kanan
           fig.userData.rightShoulder.rotation.set(0, 0, -1.52);
           fig.userData.head.rotation.y = -1.25;
         } else if (perpangPosture === 'lencang_kiri') {
-          // Lencang Kiri Grak: Tangan kiri merentang lurus ke kiri, kepala menoleh ke kiri
           fig.userData.leftShoulder.rotation.set(0, 0, 1.52);
           fig.userData.head.rotation.y = 1.25;
         } else if (perpangPosture === 'setengah_lencang_kanan') {
-          // Setengah Lencang Kanan Grak: Tangan kanan bertolak pinggang, siku ke kanan, kepala menoleh ke kanan
           fig.userData.rightShoulder.rotation.set(0, 0, -0.78);
           fig.userData.rightElbow.rotation.set(0, 0, 1.45);
           fig.userData.head.rotation.y = -1.25;
         } else if (perpangPosture === 'setengah_lencang_kiri') {
-          // Setengah Lencang Kiri Grak: Tangan kiri bertolak pinggang, siku ke kiri, kepala menoleh ke kiri
           fig.userData.leftShoulder.rotation.set(0, 0, 0.78);
           fig.userData.leftElbow.rotation.set(0, 0, -1.45);
           fig.userData.head.rotation.y = 1.25;
         } else if (perpangPosture === 'lencang_depan') {
-          // Lencang Depan Grak: Lengan kanan lurus ke depan
           fig.userData.rightShoulder.rotation.set(-1.52, 0, 0);
         } else if (perpangPosture === 'hitung') {
-          // Hitung Mulai: Kepala menoleh ke kanan lalu memalingkan wajah ke depan bergiliran per saf
           const turnWave = Math.max(0, Math.sin((elapsed - hitungStartTime) * 4 - idx * 0.45));
           fig.userData.head.rotation.y = -turnWave * 1.15;
         }
@@ -2390,7 +2344,6 @@ function extractStepCountFromCommand(cmd) {
   return 1;
 }
 
-// Eksekutor Seluruh Aba-aba PERPANG TNI No. 57 & No. 58 Tahun 2018
 function executeDantonVoiceCommand(rawText) {
   const cmd = rawText.toLowerCase().trim();
   if (!cmd) return;
@@ -2399,7 +2352,6 @@ function executeDantonVoiceCommand(rawText) {
     document.getElementById('btnToggle5D').click();
   }
 
-  // 1. Gerakan Sikap & Penjajaran di Tempat (PERPANG 57 & 58)
   if (cmd.includes('parade istirahat')) {
     stopContinuousMarching();
     perpangPosture = 'parade_istirahat';
@@ -2458,8 +2410,6 @@ function executeDantonVoiceCommand(rawText) {
     marchModeType = 'biasa';
     setStatus(`🎙️ "${rawText}" → Sikap Sempurna!`);
     triggerHaptic5D(18);
-
-  // 2. Perubahan Arah di Tempat (PERPANG 57 & 58)
   } else if (cmd.includes('balik kanan')) {
     applyDirectionAndHaluan('balik_kanan', 1);
     setStatus(`🎙️ "${rawText}" → Balik Kanan Grak!`);
@@ -2481,8 +2431,6 @@ function executeDantonVoiceCommand(rawText) {
   } else if (cmd.includes('haluan kiri') || cmd.includes('melintang kiri')) {
     applyDirectionAndHaluan('haluan_kiri', 1);
     setStatus(`🎙️ "${rawText}" → Haluan / Melintang Kiri!`);
-
-  // 3. Perpindahan Tempat Terbatas (2/3/4 Langkah ke Depan/Belakang/Kanan/Kiri)
   } else if (cmd.includes('langkah ke depan')) {
     const steps = extractStepCountFromCommand(cmd);
     applyDirectionAndHaluan('maju', steps);
@@ -2499,8 +2447,6 @@ function executeDantonVoiceCommand(rawText) {
     const steps = extractStepCountFromCommand(cmd);
     applyDirectionAndHaluan('geser_kiri', steps);
     setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Kiri!`);
-
-  // 4. Gerakan Berjalan, Langkah Tegap, Perlahan, Lari & Henti (PERPANG 57 & 58)
   } else if (cmd.includes('jalan di tempat')) {
     stopContinuousMarching();
     perpangPosture = 'jalan_di_tempat';
@@ -2862,7 +2808,6 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     } catch (e) {}
   }
 
-// Deteksi codec video yang benar-benar didukung & valid untuk pemutar HP/PC
   const candidates = [
     { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
     { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
@@ -2919,6 +2864,7 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
   if (recorder.state !== 'inactive') {
     recorder.stop();
   }
+});
 
 // ============================================================================
 // BAGIAN 10: AUTO-SAVE & KONEKSI DATABASE GOOGLE APPS SCRIPT
