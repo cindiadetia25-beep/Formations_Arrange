@@ -2862,21 +2862,34 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     } catch (e) {}
   }
 
-  let mimeType = 'video/mp4';
-  let ext = 'mp4';
-  if (typeof MediaRecorder !== 'undefined' && !MediaRecorder.isTypeSupported('video/mp4')) {
-    mimeType = 'video/webm';
-    ext = 'webm';
+// Deteksi codec video yang benar-benar didukung & valid untuk pemutar HP/PC
+  const candidates = [
+    { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+    { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' }
+  ];
+
+  let selectedFormat = { mime: '', ext: 'webm' };
+  if (typeof MediaRecorder !== 'undefined') {
+    for (const item of candidates) {
+      if (MediaRecorder.isTypeSupported(item.mime)) {
+        selectedFormat = item;
+        break;
+      }
+    }
   }
 
-  const recorder = new MediaRecorder(videoStream, {
-    mimeType,
-    videoBitsPerSecond: 8000000
-  });
+  const recorderOptions = selectedFormat.mime
+    ? { mimeType: selectedFormat.mime, videoBitsPerSecond: 6000000 }
+    : { videoBitsPerSecond: 6000000 };
+
+  const recorder = new MediaRecorder(videoStream, recorderOptions);
   const chunks = [];
 
   recorder.ondataavailable = (e) => {
-    if (e.data.size > 0) chunks.push(e.data);
+    if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
   recorder.onstop = () => {
@@ -2884,23 +2897,28 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     if (is5DMode && threeRenderer) {
       threeRenderer.setPixelRatio(prevPixelRatio);
     }
-    const blob = new Blob(chunks, { type: mimeType });
+    const finalMime = recorder.mimeType || selectedFormat.mime || 'video/webm';
+    const finalExt = finalMime.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(chunks, { type: finalMime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const fileName = (document.getElementById('formationName').value.trim() || `Formasi_${competitionMode}`).replace(/\s+/g, '_');
     a.href = url;
-    a.download = `${fileName}_HD.${ext}`;
+    a.download = `${fileName}_HD.${finalExt}`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
     setStatus("Video HD terunduh");
-    showPopup("Video HD Selesai", `Video resolusi tinggi 1080p berhasil diunduh (${fileName}_HD.${ext}).`);
+    showPopup("Video HD Selesai", `Video berhasil diunduh (${fileName}_HD.${finalExt}).`);
   };
 
-  recorder.start();
+  recorder.start(200);
   await runFormationPlayback();
-  await new Promise(r => setTimeout(r, 300));
-  recorder.stop();
-});
+  await new Promise(r => setTimeout(r, 450));
+  if (recorder.state !== 'inactive') {
+    recorder.stop();
+  }
 
 // ============================================================================
 // BAGIAN 10: AUTO-SAVE & KONEKSI DATABASE GOOGLE APPS SCRIPT
