@@ -6,7 +6,7 @@
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=24">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -44,14 +44,14 @@
 
       <div class="history-group">
         <div class="zoom-ui-group" title="Zoom Tampilan Layar">
-          <button id="btnZoomOut" class="btn secondary small">−</button>
+          <button id="btnZoomOut" class="btn secondary small">-</button>
           <span id="zoomLevelText" class="zoom-badge">100%</span>
           <button id="btnZoomIn" class="btn secondary small">+</button>
         </div>
         <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">Bentuk</button>
         <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D">5D</button>
-        <button id="btnUndo" class="btn secondary small" disabled title="Undo">↩</button>
-        <button id="btnRedo" class="btn secondary small" disabled title="Redo">↪</button>
+        <button id="btnUndo" class="btn secondary small" disabled title="Undo">?</button>
+        <button id="btnRedo" class="btn secondary small" disabled title="Redo">?</button>
       </div>
     </section>
 
@@ -61,11 +61,13 @@
         <span id="fieldLabel">MODE LKBB (DANTON) — DP KANAN (22m x 15m)</span>
       </div>
 
-      <!-- KARTU SOROT TITIK / ORANG (MUNCUL SAAT 1 TITIK DIPILIH DI 2D ATAU 5D) -->
+      <!-- KARTU SOROT TITIK / ORANG (ANGKA TITIK & NAMA SOROTAN TERPISAH) -->
       <div id="memberInspector" class="member-inspector hidden">
         <div class="inspector-top">
-          <span class="inspector-badge" id="inspectorIdBadge">#1</span>
-          <input type="text" id="inspectorNameInput" class="inspector-name-input" maxlength="16" placeholder="Nama pasukan..." />
+          <span class="inspector-tag">No Titik:</span>
+          <input type="text" id="inspectorNumberInput" class="inspector-num-input" maxlength="4" placeholder="No" title="Angka di dalam titik" />
+          <span class="inspector-tag">Nama:</span>
+          <input type="text" id="inspectorNameInput" class="inspector-name-input" maxlength="16" placeholder="Nama pasukan..." title="Nama sorotan" />
           <button id="btnSaveInspector" class="btn primary small">OK</button>
         </div>
         <div class="inspector-note-row">
@@ -108,7 +110,7 @@
 
       <!-- ALAT CEPAT PASUKAN -->
       <div class="quick-tools">
-        <button id="btnSelectBox" class="btn secondary small" title="Blok Banyak Titik">
+        <button id="btnSelectBox" class="btn secondary small" title="Lepas / Mode Blok">
           <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/></svg> Blok
         </button>
         <button id="btnUniformColor" class="btn secondary small" title="Warna Seragam">Seragam</button>
@@ -123,16 +125,16 @@
       <!-- PANEL ARAH HADAP & LANGKAH -->
       <div class="direction-tools">
         <span class="dir-label">Arah:</span>
-        <button class="dir-btn" data-dir="atas">↑ Atas</button>
-        <button class="dir-btn" data-dir="bawah">↓ Bawah</button>
-        <button class="dir-btn" data-dir="kiri">← Kiri</button>
-        <button class="dir-btn" data-dir="kanan">→ Kanan</button>
-        <button class="dir-btn" data-dir="serong_kiri">↖ Serong Kiri</button>
-        <button class="dir-btn" data-dir="serong_kanan">↗ Serong Kanan</button>
+        <button class="dir-btn" data-dir="atas">? Atas</button>
+        <button class="dir-btn" data-dir="bawah">? Bawah</button>
+        <button class="dir-btn" data-dir="kiri">? Kiri</button>
+        <button class="dir-btn" data-dir="kanan">? Kanan</button>
+        <button class="dir-btn" data-dir="serong_kiri">? Serong Kiri</button>
+        <button class="dir-btn" data-dir="serong_kanan">? Serong Kanan</button>
         <button class="dir-btn maju" data-dir="maju">» Maju</button>
         <button class="dir-btn mundur" data-dir="mundur">« Mundur</button>
-        <button class="dir-btn haluan" data-dir="haluan_kiri">↺ Haluan Kiri</button>
-        <button class="dir-btn haluan" data-dir="haluan_kanan">↻ Haluan Kanan</button>
+        <button class="dir-btn haluan" data-dir="haluan_kiri">? Haluan Kiri</button>
+        <button class="dir-btn haluan" data-dir="haluan_kanan">? Haluan Kanan</button>
       </div>
 
       <!-- BILAH CATATAN ARAH JALAN FORMASI (PER HITUNGAN) -->
@@ -145,26 +147,26 @@
     <!-- PANEL TIMELINE HITUNGAN (SWIPE & GESER URUTAN) -->
     <footer class="timeline-panel">
       <div class="playback-controls">
-        <button id="btnPlay" class="btn play small">▶ Play</button>
+        <button id="btnPlay" class="btn play small">? Play</button>
         <button id="btnAddScene" class="btn add small">+ Hitungan</button>
         <button id="btnRenameScene" class="btn secondary small">Ubah Nama</button>
         <button id="btnDeleteScene" class="btn danger small">Hapus</button>
         <button id="btnRecordVoice" class="btn rose small">
           <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zm7 9a7 7 0 0 1-14 0m7 7v4m-4 0h8"/></svg> Suara
         </button>
-        <button id="btnAudio" class="btn purple small">♪ File</button>
-        <button id="btnExportVideo" class="btn teal small">↓ Video HD</button>
+        <button id="btnAudio" class="btn purple small">? File</button>
+        <button id="btnExportVideo" class="btn teal small">? Video HD</button>
         <input type="file" id="audioInput" accept="audio/*" class="hidden">
         <span id="statusText" class="status">Siap</span>
       </div>
       <div id="audioBadge" class="audio-badge hidden">
         <span id="audioFileName">Audio aktif</span>
-        <button id="btnRemoveAudio" class="btn-remove-audio">✕</button>
+        <button id="btnRemoveAudio" class="btn-remove-audio">?</button>
       </div>
       <div class="timeline-swipe-row">
-        <button id="btnPrevScene" class="btn secondary small swipe-nav-btn" title="Hitungan Sebelumnya">◀</button>
+        <button id="btnPrevScene" class="btn secondary small swipe-nav-btn" title="Hitungan Sebelumnya">?</button>
         <div id="sceneList" class="scene-list" title="Geser atau seret kartu untuk mengurutkan hitungan"></div>
-        <button id="btnNextScene" class="btn secondary small swipe-nav-btn" title="Hitungan Berikutnya">▶</button>
+        <button id="btnNextScene" class="btn secondary small swipe-nav-btn" title="Hitungan Berikutnya">?</button>
       </div>
     </footer>
   </div>
@@ -221,7 +223,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=24"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
