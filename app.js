@@ -26,6 +26,7 @@ let memberNodes = {};
 let selectedMemberIds = [];
 let savedFormations = [];
 let isPlaying = false;
+let isSharedViewMode = false;
 
 let pointShape = 'circle';
 let is5DMode = false;
@@ -109,7 +110,6 @@ function getContrastTextColors(hexColor) {
     : { fill: '#ffffff', stroke: '#0f172a' };
 }
 
-// Pisahkan angka di dalam titik (numLabel) vs nama sorotan (label)
 function ensureMemberDisplayFields(m, fallbackIndex = 1) {
   if (!m.numLabel) {
     if (m.id === 'D') {
@@ -290,7 +290,8 @@ function getSpecialZoneRect() {
 
 function updateFieldLabel() {
   const prefix = competitionMode === 'LKBB' ? 'MODE LKBB (DANTON)' : 'MODE RUKIBRA (TIANG BENDERA)';
-  document.getElementById('fieldLabel').innerText = `${prefix} — DP KANAN (${fieldMetersL}m x ${fieldMetersW}m)`;
+  const sharedTag = isSharedViewMode ? ' [FORMASI DIBAGIKAN]' : '';
+  document.getElementById('fieldLabel').innerText = `${prefix} — DP KANAN (${fieldMetersL}m x ${fieldMetersW}m)${sharedTag}`;
 }
 
 function calculateCanvasDimensions() {
@@ -449,7 +450,6 @@ document.getElementById('btnToggleShape').addEventListener('click', () => {
   setStatus(pointShape === 'person' ? "Bentuk: Orang" : "Bentuk: Lingkaran");
 });
 
-// Tombol Blok tetap tersedia sebagai pintasan melepas blok atau memilih semua pasukan
 const btnSelectBoxEl = document.getElementById('btnSelectBox');
 if (btnSelectBoxEl) {
   btnSelectBoxEl.addEventListener('click', () => {
@@ -537,7 +537,6 @@ function createDefaultFormation(mode = competitionMode) {
   return members;
 }
 
-// Kartu sorotan atas: menampilkan angka titik (bisa diubah) + nama sorotan (bisa diubah)
 function updateMemberInspectorUI() {
   const inspector = document.getElementById('memberInspector');
   if (!inspector) return;
@@ -599,7 +598,6 @@ document.getElementById('inspectorNumberInput').addEventListener('change', saveI
 document.getElementById('inspectorNameInput').addEventListener('change', saveInspectorChanges);
 document.getElementById('inspectorNoteInput').addEventListener('change', saveInspectorChanges);
 
-// Bilah Catatan Arah Jalan Formasi (per hitungan)
 const sceneNoteInputEl = document.getElementById('sceneNoteInput');
 sceneNoteInputEl.addEventListener('input', () => {
   if (scenes[currentSceneIdx]) {
@@ -624,7 +622,6 @@ function setSelectedMembers(ids) {
       mainShape.stroke(isSel ? '#facc15' : '#ffffff');
       mainShape.strokeWidth(isSel ? 2.5 : 1.5);
     }
-    // Sorotan nama muncul di atas titik yang dipilih (baik 1 titik maupun banyak titik custom)
     if (tagBg) {
       tagBg.visible(isSel);
     }
@@ -638,7 +635,6 @@ function setSelectedMembers(ids) {
   }
 }
 
-// Klik titik menambah/mengurangi pilihan custom tanpa perlu klik tombol Blok
 function toggleCustomMemberSelection(id) {
   if (selectedMemberIds.includes(id)) {
     setSelectedMembers(selectedMemberIds.filter(item => item !== id));
@@ -650,7 +646,6 @@ function toggleCustomMemberSelection(id) {
   }
 }
 
-// Drag-Select Kotak Blok Langsung di Area Kosong Kanvas 2D (tanpa klik tombol Blok)
 let selStartX = 0;
 let selStartY = 0;
 let isSelectingRect = false;
@@ -752,7 +747,6 @@ function buildMemberNode(m, r, memberIdx = 0) {
   }));
   group.add(dirPointer);
 
-  // Di dalam titik tetap menampilkan ANGKA/KODE TITIK (m.numLabel)
   if (pointShape === 'person') {
     const shoulders = new Konva.Ellipse({
       name: 'mainBody',
@@ -827,7 +821,6 @@ function buildMemberNode(m, r, memberIdx = 0) {
     group.add(text);
   }
 
-  // Sorotan melayang di atas titik khusus menampilkan NAMA (+ catatan jika ada)
   const hoverLabel = new Konva.Label({
     name: 'hoverTag',
     y: -r - 4,
@@ -1223,7 +1216,6 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
   setStatus("Reset selesai");
 });
 
-// Fitur Otomatis Ketengahkan Formasi & Posisi Kotak Danton
 function centerFormationOnField() {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData || sceneData.members.length === 0) return;
@@ -1534,7 +1526,6 @@ function init5DScene() {
     domEl.addEventListener('pointerdown', (e) => {
       const rect = domEl.getBoundingClientRect();
 
-      // Klik kanan / tombol tengah mouse untuk putar kamera 5D
       if (e.button === 2 || e.button === 1) {
         isDraggingCam = true;
         didMove5D = false;
@@ -1572,7 +1563,6 @@ function init5DScene() {
           if (threeMembers[id]) dragStart3DPositions[id] = threeMembers[id].position.clone();
         });
       } else {
-        // Geser langsung di area kosong 5D -> Kotak Blok Otomatis (tanpa perlu klik tombol Blok)
         isBlocking5D = true;
         didDragBlock5D = false;
         blockStart5D = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -1732,7 +1722,6 @@ function create5DHumanFigure(member) {
   selRing.visible = selectedMemberIds.includes(member.id);
   group.add(selRing);
 
-  // Sorotan khusus menampilkan NAMA di atas kepala karakter 5D
   const nameText = member.note ? `${member.label} : ${member.note}` : member.label;
   const nameSprite = create5DNameplateSprite(nameText);
   nameSprite.visible = selectedMemberIds.includes(member.id);
@@ -2427,12 +2416,102 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
 });
 
 // ============================================================================
-// BAGIAN 11: AUTO-SAVE & GOOGLE APPS SCRIPT
+// BAGIAN 11: SHARE LINK FORMASI TUNGGAL, AUTO-SAVE & GOOGLE APPS SCRIPT
 // ============================================================================
 function setStatus(msg) {
   const el = document.getElementById('statusText');
   if (el) el.innerText = msg;
 }
+
+// Encode / Decode Formasi Tunggal ke Tautan URL Ringkas (UTF-8 aman)
+function encodeSharePayload(obj) {
+  const jsonStr = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(jsonStr);
+  let binStr = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binStr += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binStr).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeSharePayload(encoded) {
+  let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const binStr = atob(b64);
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function buildSingleFormationShareData() {
+  const nama = document.getElementById('formationName').value.trim() || `Formasi ${competitionMode}`;
+  // Hanya mengemas formasi yang sedang dibuka saja (tidak seluruh daftar proyek)
+  const compactScenes = scenes.map(sc => ({
+    name: sc.name,
+    note: sc.note || '',
+    members: sc.members.map(m => {
+      const item = {
+        id: m.id,
+        numLabel: m.numLabel,
+        label: m.label,
+        x: Math.round(m.x),
+        y: Math.round(m.y),
+        facing: Number((m.facing || 0).toFixed(3))
+      };
+      if (m.note) item.note = m.note;
+      if (m.color) item.color = m.color;
+      if (m.uniform) item.uniform = m.uniform;
+      if (m.customFacing) item.customFacing = true;
+      return item;
+    })
+  }));
+
+  return {
+    v: 1,
+    n: nama,
+    m: competitionMode,
+    l: fieldMetersL,
+    w: fieldMetersW,
+    c: fieldSurfaceColor,
+    s: compactScenes
+  };
+}
+
+document.getElementById('btnShareLink').addEventListener('click', async () => {
+  try {
+    const shareObj = buildSingleFormationShareData();
+    const token = encodeSharePayload(shareObj);
+    const baseUrl = window.location.origin + window.location.pathname;
+    const shareUrl = `${baseUrl}?share=${token}`;
+
+    if (navigator.share) {
+      await navigator.share({
+        title: `Formasi Paskibra: ${shareObj.n}`,
+        text: `Buka formasi "${shareObj.n}" (${shareObj.m} - ${shareObj.s.length} Hitungan):`,
+        url: shareUrl
+      });
+      setStatus("Link formasi dibagikan");
+      return;
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+      setStatus("Link tersalin");
+      showPopup("Link Formasi Siap", `Tautan khusus untuk formasi "${shareObj.n}" telah disalin. Saat dibuka anggota, hanya formasi ini saja yang tampil.`);
+    } else {
+      await showPopup("Salin Link Formasi", "Salin tautan di bawah ini untuk dibagikan ke anggota:", {
+        isPrompt: true,
+        defaultValue: shareUrl
+      });
+    }
+  } catch (err) {
+    if (err && err.name !== 'AbortError') {
+      showPopup("Gagal Membagikan", "Tidak dapat membuat tautan formasi.");
+    }
+  }
+});
 
 let autoSaveTimer = null;
 
@@ -2448,6 +2527,9 @@ function buildCurrentProjectPayload() {
 }
 
 function triggerAutoSave() {
+  // Jangan menimpa simpanan utama pemilik jika sedang membuka link kiriman orang lain
+  if (isSharedViewMode) return;
+
   const nama = document.getElementById('formationName').value.trim();
   const payloadData = buildCurrentProjectPayload();
 
@@ -2496,6 +2578,7 @@ document.getElementById('btnSave').addEventListener('click', async () => {
     });
     const result = await response.json();
     if (result.status === "success") {
+      isSharedViewMode = false;
       localStorage.setItem('paskibra_autosave_project', JSON.stringify({ nama, dataJson: payloadData, updatedAt: Date.now() }));
       setStatus("Tersimpan");
       showPopup("Berhasil", result.message);
@@ -2510,6 +2593,7 @@ document.getElementById('btnSave').addEventListener('click', async () => {
 });
 
 async function loadSavedFormations(keepSelection = false) {
+  if (isSharedViewMode) return;
   if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("TEMPEL_URL")) return;
   const currentName = document.getElementById('formationName').value.trim();
   try {
@@ -2605,6 +2689,53 @@ document.getElementById('btnDeleteProject').addEventListener('click', async () =
 
 window.addEventListener('DOMContentLoaded', () => {
   calculateCanvasDimensions();
+
+  // Cek apakah dibuka dari tautan Share khusus formasi tunggal (?share=...)
+  const urlParams = new URLSearchParams(window.location.search);
+  const shareToken = urlParams.get('share');
+  if (shareToken) {
+    try {
+      const shared = decodeSharePayload(shareToken);
+      if (shared && Array.isArray(shared.s) && shared.s.length > 0) {
+        isSharedViewMode = true;
+        competitionMode = shared.m || 'LKBB';
+        if (shared.l) {
+          fieldMetersL = shared.l;
+          document.getElementById('fieldLength').value = shared.l;
+        }
+        if (shared.w) {
+          fieldMetersW = shared.w;
+          document.getElementById('fieldWidth').value = shared.w;
+        }
+        if (shared.c) {
+          fieldSurfaceColor = shared.c;
+          threeCourtTexture = null;
+        }
+
+        // Sembunyikan daftar seluruh project & tombol hapus cloud agar hanya formasi kiriman saja yang tampil
+        document.getElementById('savedList').classList.add('hidden');
+        document.getElementById('btnDeleteProject').classList.add('hidden');
+
+        calculateCanvasDimensions();
+        document.getElementById('formationName').value = shared.n || 'Formasi Dibagikan';
+        document.getElementById('btnModeLKBB').classList.toggle('active', competitionMode === 'LKBB');
+        document.getElementById('btnModeRukibra').classList.toggle('active', competitionMode === 'RUKIBRA');
+
+        modeStore[competitionMode] = { scenes: shared.s, currentSceneIdx: 0 };
+        scenes = shared.s;
+        currentSceneIdx = 0;
+
+        setSelectedMembers([]);
+        updateFieldLabel();
+        drawFieldGrid();
+        rebuildCanvas();
+        setStatus(`Formasi kiriman: ${shared.n || 'Aktif'}`);
+        return;
+      }
+    } catch (e) {
+      // Abaikan jika token rusak dan lanjutkan muat normal
+    }
+  }
 
   let restored = false;
   try {
