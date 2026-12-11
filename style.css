@@ -28,8 +28,10 @@ body {
   height: 12px;
   stroke: currentColor;
   stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   fill: none;
-  vertical-align: -1px;
+  flex-shrink: 0;
 }
 
 /* TOOLBAR & SUB-TOOLBAR */
@@ -58,6 +60,7 @@ body {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
@@ -374,6 +377,9 @@ input[type="number"] {
   font-size: 0.64rem;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .dir-btn:active { background: #0d9488; color: #ffffff; }
@@ -451,7 +457,9 @@ input[type="number"] {
   color: #f87171;
   font-weight: bold;
   cursor: pointer;
-  padding: 0 4px;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .timeline-swipe-row {
