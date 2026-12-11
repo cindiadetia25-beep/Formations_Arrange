@@ -486,11 +486,18 @@ function createDefaultFormation(mode = competitionMode) {
     });
   }
 
-  const startX = centerX - (gapX * 2);
-  const startY = centerY - gapY;
+  const totalSaf = 5;
+  const totalBan = 3;
+  const formationWidth = (totalSaf - 1) * gapX;
+  const formationHeight = (totalBan - 1) * gapY;
+
+  // Hitung titik mulai persis dari tengah lapangan (centerX, centerY)
+  const startX = centerX - (formationWidth / 2);
+  const startY = centerY - (formationHeight / 2);
+
   let num = 1;
-  for (let ban = 0; ban < 3; ban++) {
-    for (let saf = 0; saf < 5; saf++) {
+  for (let ban = 0; ban < totalBan; ban++) {
+    for (let saf = 0; saf < totalSaf; saf++) {
       const mx = Math.round(startX + (saf * gapX));
       const my = Math.round(startY + (ban * gapY));
       members.push({
@@ -1184,6 +1191,52 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
   triggerAutoSave();
   setStatus("Reset selesai");
 });
+
+// Fitur Otomatis Ketengahkan Formasi (Berlaku untuk titik yang diblok atau seluruh pasukan di hitungan aktif)
+function centerFormationOnField() {
+  const sceneData = scenes[currentSceneIdx];
+  if (!sceneData || sceneData.members.length === 0) return;
+
+  // Jika ada titik yang diblok, ketengahkan titik tersebut; jika tidak, ketengahkan semua pasukan (kecuali Danton)
+  const targets = selectedMemberIds.length > 0
+    ? sceneData.members.filter(m => selectedMemberIds.includes(m.id))
+    : sceneData.members.filter(m => m.id !== 'D');
+
+  if (targets.length === 0) return;
+
+  saveHistoryState();
+
+  // 1. Cari batas paling kiri, kanan, atas, dan bawah dari kelompok pasukan
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  targets.forEach(m => {
+    if (m.x < minX) minX = m.x;
+    if (m.x > maxX) maxX = m.x;
+    if (m.y < minY) minY = m.y;
+    if (m.y > maxY) maxY = m.y;
+  });
+
+  // 2. Hitung selisih jarak antara titik tengah kelompok pasukan dan titik pusat lapangan
+  const groupCenterX = (minX + maxX) / 2;
+  const groupCenterY = (minY + maxY) / 2;
+  const deltaX = (fieldW / 2) - groupCenterX;
+  const deltaY = (fieldH / 2) - groupCenterY;
+
+  // 3. Geser seluruh titik target agar pas di tengah lapangan
+  targets.forEach(m => {
+    m.x = Math.round(m.x + deltaX);
+    m.y = Math.round(m.y + deltaY);
+  });
+
+  renderScene(currentSceneIdx, true);
+  if (is5DMode) sync5DPositions(true);
+  triggerAutoSave();
+  setStatus("Formasi diketengahkan");
+}
+
+const btnCenterEl = document.getElementById('btnCenterFormation');
+if (btnCenterEl) {
+  btnCenterEl.addEventListener('click', centerFormationOnField);
+}
 
 // ============================================================================
 // BAGIAN 8: MODE SIMULASI 5D + LABEL NAMA & CATATAN DI ATAS KEPALA ORANG
