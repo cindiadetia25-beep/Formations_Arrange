@@ -24,13 +24,12 @@ let scenes = [];
 let currentSceneIdx = 0;
 let memberNodes = {};
 let selectedMemberIds = [];
-let isBlockSelectMode = false;
 let savedFormations = [];
 let isPlaying = false;
 
 let pointShape = 'circle';
 let is5DMode = false;
-let appZoomScale = 1; // Zoom tampilan layar menyeluruh
+let appZoomScale = 1;
 
 let undoStack = [];
 let redoStack = [];
@@ -95,7 +94,6 @@ const selectionRect = new Konva.Rect({
 });
 uiLayer.add(selectionRect);
 
-// Hitung kontras warna otomatis agar tulisan/angka titik 2D selalu terbaca jelas
 function getContrastTextColors(hexColor) {
   let hex = (hexColor || '#2563eb').replace('#', '');
   if (hex.length === 3) {
@@ -107,12 +105,29 @@ function getContrastTextColors(hexColor) {
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
   return luminance > 0.58
-    ? { fill: '#0f172a', stroke: '#ffffff' } // Background terang -> Teks hitam pekat
-    : { fill: '#ffffff', stroke: '#0f172a' }; // Background gelap -> Teks putih cerah
+    ? { fill: '#0f172a', stroke: '#ffffff' }
+    : { fill: '#ffffff', stroke: '#0f172a' };
+}
+
+// Pisahkan angka di dalam titik (numLabel) vs nama sorotan (label)
+function ensureMemberDisplayFields(m, fallbackIndex = 1) {
+  if (!m.numLabel) {
+    if (m.id === 'D') {
+      m.numLabel = 'D';
+    } else if (m.label && /^[0-9]{1,3}$/.test(m.label.trim())) {
+      m.numLabel = m.label.trim();
+    } else {
+      m.numLabel = String(fallbackIndex);
+    }
+  }
+  if (!m.label || /^[0-9]{1,3}$/.test(m.label.trim())) {
+    m.label = m.id === 'D' ? 'Danton' : `Pasukan ${m.numLabel}`;
+  }
+  return m;
 }
 
 // ============================================================================
-// BAGIAN 3: ZOOM LAYAR MENYELURUH (TIDAK MENUTUPI TAMPILAN LAIN)
+// BAGIAN 3: ZOOM LAYAR MENYELURUH
 // ============================================================================
 function applyGlobalZoom(newScale) {
   appZoomScale = Math.max(0.75, Math.min(1.45, Math.round(newScale * 100) / 100));
@@ -415,7 +430,7 @@ document.getElementById('btnApplyFieldColor').addEventListener('click', () => {
 });
 
 // ============================================================================
-// BAGIAN 7: PASUKAN 2D, INSPECTOR NAMA & CATATAN PER TITIK/ORANG
+// BAGIAN 7: PASUKAN 2D, BLOK LANGSUNG, ANGKA TITIK & NAMA SOROTAN
 // ============================================================================
 function getDefaultUniform(isDanton) {
   return isDanton
@@ -434,12 +449,18 @@ document.getElementById('btnToggleShape').addEventListener('click', () => {
   setStatus(pointShape === 'person' ? "Bentuk: Orang" : "Bentuk: Lingkaran");
 });
 
+// Tombol Blok tetap tersedia sebagai pintasan melepas blok atau memilih semua pasukan
 const btnSelectBoxEl = document.getElementById('btnSelectBox');
 if (btnSelectBoxEl) {
   btnSelectBoxEl.addEventListener('click', () => {
-    isBlockSelectMode = !isBlockSelectMode;
-    btnSelectBoxEl.classList.toggle('active-mode', isBlockSelectMode);
-    setStatus(isBlockSelectMode ? "Mode Kotak Blok Aktif" : "Mode Normal");
+    if (selectedMemberIds.length > 0) {
+      setSelectedMembers([]);
+      setStatus("Pilihan blok dilepas");
+    } else {
+      const allTroopIds = scenes[currentSceneIdx]?.members.filter(m => m.id !== 'D').map(m => m.id) || [];
+      setSelectedMembers(allTroopIds);
+      setStatus(`${allTroopIds.length} pasukan diblok`);
+    }
   });
 }
 
@@ -476,7 +497,8 @@ function createDefaultFormation(mode = competitionMode) {
   if (mode === 'LKBB') {
     members.push({
       id: 'D',
-      label: 'D',
+      numLabel: 'D',
+      label: 'Danton',
       note: '',
       color: '#ef4444',
       uniform: getDefaultUniform(true),
@@ -490,8 +512,6 @@ function createDefaultFormation(mode = competitionMode) {
   const totalBan = 3;
   const formationWidth = (totalSaf - 1) * gapX;
   const formationHeight = (totalBan - 1) * gapY;
-
-  // Hitung titik mulai persis dari tengah lapangan (centerX, centerY)
   const startX = centerX - (formationWidth / 2);
   const startY = centerY - (formationHeight / 2);
 
@@ -502,7 +522,8 @@ function createDefaultFormation(mode = competitionMode) {
       const my = Math.round(startY + (ban * gapY));
       members.push({
         id: 'P' + num,
-        label: String(num),
+        numLabel: String(num),
+        label: `Pasukan ${num}`,
         note: '',
         color: '#2563eb',
         uniform: getDefaultUniform(false),
@@ -516,16 +537,18 @@ function createDefaultFormation(mode = competitionMode) {
   return members;
 }
 
-// Perbarui kartu sorot nama & catatan saat 1 titik dipilih di 2D maupun 5D
+// Kartu sorotan atas: menampilkan angka titik (bisa diubah) + nama sorotan (bisa diubah)
 function updateMemberInspectorUI() {
   const inspector = document.getElementById('memberInspector');
   if (!inspector) return;
 
   if (selectedMemberIds.length === 1 && scenes[currentSceneIdx]) {
-    const m = scenes[currentSceneIdx].members.find(item => item.id === selectedMemberIds[0]);
+    const idx = scenes[currentSceneIdx].members.findIndex(item => item.id === selectedMemberIds[0]);
+    const m = idx >= 0 ? scenes[currentSceneIdx].members[idx] : null;
     if (m) {
+      ensureMemberDisplayFields(m, idx + 1);
       inspector.classList.remove('hidden');
-      document.getElementById('inspectorIdBadge').innerText = m.id === 'D' ? 'DANTON' : m.label;
+      document.getElementById('inspectorNumberInput').value = m.numLabel;
       document.getElementById('inspectorNameInput').value = m.label;
       document.getElementById('inspectorNotePrefix').innerText = `${m.label} :`;
       document.getElementById('inspectorNoteInput').value = m.note || '';
@@ -533,7 +556,7 @@ function updateMemberInspectorUI() {
       if (m.note && m.note.trim() !== '') {
         setStatus(`${m.label} : ${m.note}`);
       } else {
-        setStatus(`Sorot: ${m.label}`);
+        setStatus(`Sorot: ${m.label} (No. ${m.numLabel})`);
       }
       return;
     }
@@ -544,33 +567,35 @@ function updateMemberInspectorUI() {
 function saveInspectorChanges() {
   if (selectedMemberIds.length !== 1 || !scenes[currentSceneIdx]) return;
   const targetId = selectedMemberIds[0];
+  const newNum = document.getElementById('inspectorNumberInput').value.trim();
   const newName = document.getElementById('inspectorNameInput').value.trim();
   const newNote = document.getElementById('inspectorNoteInput').value.trim();
 
-  if (!newName) return;
+  if (!newName && !newNum) return;
 
   saveHistoryState();
-  // Nama berlaku di semua hitungan, sedangkan catatan spesifik per hitungan aktif
   scenes.forEach(sc => {
     const item = sc.members.find(m => m.id === targetId);
-    if (item) item.label = newName;
+    if (item) {
+      if (newNum) item.numLabel = newNum;
+      if (newName) item.label = newName;
+    }
   });
 
   const activeMember = scenes[currentSceneIdx].members.find(m => m.id === targetId);
   if (activeMember) {
     activeMember.note = newNote;
+    document.getElementById('inspectorNotePrefix').innerText = `${activeMember.label} :`;
   }
-
-  document.getElementById('inspectorIdBadge').innerText = targetId === 'D' ? 'DANTON' : newName;
-  document.getElementById('inspectorNotePrefix').innerText = `${newName} :`;
 
   rebuildCanvas();
   if (is5DMode) update5DSelectionHighlight();
   triggerAutoSave();
-  setStatus(newNote ? `${newName} : ${newNote}` : `Nama disimpan: ${newName}`);
+  setStatus(newNote ? `${newName} : ${newNote}` : `Disimpan: [${newNum}] ${newName}`);
 }
 
 document.getElementById('btnSaveInspector').addEventListener('click', saveInspectorChanges);
+document.getElementById('inspectorNumberInput').addEventListener('change', saveInspectorChanges);
 document.getElementById('inspectorNameInput').addEventListener('change', saveInspectorChanges);
 document.getElementById('inspectorNoteInput').addEventListener('change', saveInspectorChanges);
 
@@ -587,6 +612,9 @@ function setSelectedMembers(ids) {
   selectedMemberIds = ids;
   document.getElementById('btnDeleteSelected').disabled = ids.length === 0;
   document.getElementById('btnRenameMember').disabled = ids.length !== 1;
+  if (btnSelectBoxEl) {
+    btnSelectBoxEl.classList.toggle('active-mode', ids.length > 0);
+  }
 
   Object.keys(memberNodes).forEach(key => {
     const isSel = ids.includes(key);
@@ -596,8 +624,9 @@ function setSelectedMembers(ids) {
       mainShape.stroke(isSel ? '#facc15' : '#ffffff');
       mainShape.strokeWidth(isSel ? 2.5 : 1.5);
     }
+    // Sorotan nama muncul di atas titik yang dipilih (baik 1 titik maupun banyak titik custom)
     if (tagBg) {
-      tagBg.visible(isSel && ids.length === 1);
+      tagBg.visible(isSel);
     }
   });
   troopLayer.batchDraw();
@@ -609,18 +638,19 @@ function setSelectedMembers(ids) {
   }
 }
 
-function toggleMemberSelection(id) {
+// Klik titik menambah/mengurangi pilihan custom tanpa perlu klik tombol Blok
+function toggleCustomMemberSelection(id) {
   if (selectedMemberIds.includes(id)) {
     setSelectedMembers(selectedMemberIds.filter(item => item !== id));
   } else {
     setSelectedMembers([...selectedMemberIds, id]);
   }
   if (selectedMemberIds.length > 1) {
-    setStatus(`${selectedMemberIds.length} titik terblok`);
+    setStatus(`${selectedMemberIds.length} titik dipilih`);
   }
 }
 
-// Drag-Select Kotak Blok di Area Kosong Kanvas 2D
+// Drag-Select Kotak Blok Langsung di Area Kosong Kanvas 2D (tanpa klik tombol Blok)
 let selStartX = 0;
 let selStartY = 0;
 let isSelectingRect = false;
@@ -692,7 +722,8 @@ function rebuildCanvas() {
   setSelectedMembers(validSel);
 }
 
-function buildMemberNode(m, r) {
+function buildMemberNode(m, r, memberIdx = 0) {
+  ensureMemberDisplayFields(m, memberIdx + 1);
   const uni = normalizeMemberUniform(m);
   const fillCol = m.id === 'D' ? uni.top : (uni.top !== '#f8fafc' ? uni.top : m.color);
   const textColors = getContrastTextColors(fillCol);
@@ -721,6 +752,7 @@ function buildMemberNode(m, r) {
   }));
   group.add(dirPointer);
 
+  // Di dalam titik tetap menampilkan ANGKA/KODE TITIK (m.numLabel)
   if (pointShape === 'person') {
     const shoulders = new Konva.Ellipse({
       name: 'mainBody',
@@ -744,16 +776,16 @@ function buildMemberNode(m, r) {
 
     const text = new Konva.Text({
       name: 'labelText',
-      text: m.label,
+      text: m.numLabel,
       y: r * 0.85,
       fontSize: Math.max(7, Math.round(r * 0.78)),
       fontStyle: 'bold',
       fill: '#ffffff',
       stroke: '#0f172a',
       strokeWidth: 0.45,
-      width: 64,
+      width: 48,
       align: 'center',
-      offsetX: 32,
+      offsetX: 24,
       listening: false,
       perfectDrawEnabled: false
     });
@@ -771,13 +803,13 @@ function buildMemberNode(m, r) {
       perfectDrawEnabled: false
     });
 
-    const fontSize = m.label.length > 2
-      ? Math.max(6, Math.round(r * 0.62))
-      : Math.max(7, Math.round(r * 0.78));
+    const fontSize = m.numLabel.length > 2
+      ? Math.max(6, Math.round(r * 0.65))
+      : Math.max(7, Math.round(r * 0.82));
 
     const text = new Konva.Text({
       name: 'labelText',
-      text: m.label,
+      text: m.numLabel,
       fontSize: fontSize,
       fontStyle: 'bold',
       fill: textColors.fill,
@@ -795,11 +827,11 @@ function buildMemberNode(m, r) {
     group.add(text);
   }
 
-  // Label sorot melayang di atas titik 2D saat dipilih
+  // Sorotan melayang di atas titik khusus menampilkan NAMA (+ catatan jika ada)
   const hoverLabel = new Konva.Label({
     name: 'hoverTag',
     y: -r - 4,
-    visible: selectedMemberIds.includes(m.id) && selectedMemberIds.length === 1,
+    visible: selectedMemberIds.includes(m.id),
     listening: false
   });
   hoverLabel.add(new Konva.Tag({
@@ -825,27 +857,23 @@ function buildMemberNode(m, r) {
   group.on('pointerdown', (e) => {
     e.cancelBubble = true;
     wasDragged = false;
-    if (!selectedMemberIds.includes(m.id)) {
-      setSelectedMembers([m.id]); // Klik 1 titik langsung menyorot titik tersebut
-      group.setAttr('alreadySelectedOnDown', false);
-    } else {
-      group.setAttr('alreadySelectedOnDown', true);
-    }
   });
 
   group.on('pointerup', (e) => {
     e.cancelBubble = true;
-    if (!wasDragged && group.getAttr('alreadySelectedOnDown')) {
-      toggleMemberSelection(m.id);
+    if (!wasDragged) {
+      toggleCustomMemberSelection(m.id);
     }
-    group.setAttr('alreadySelectedOnDown', false);
   });
 
   let dragStartPositions = {};
   group.on('dragstart', () => {
     saveHistoryState();
+    const activeDragIds = selectedMemberIds.includes(m.id) ? selectedMemberIds : [m.id];
+    group.setAttr('activeDragIds', activeDragIds);
+
     dragStartPositions = {};
-    selectedMemberIds.forEach(id => {
+    activeDragIds.forEach(id => {
       if (memberNodes[id]) {
         dragStartPositions[id] = { x: memberNodes[id].x(), y: memberNodes[id].y() };
       }
@@ -855,11 +883,12 @@ function buildMemberNode(m, r) {
   group.on('dragmove', () => {
     wasDragged = true;
     const origin = dragStartPositions[m.id];
+    const activeDragIds = group.getAttr('activeDragIds') || [m.id];
     if (!origin) return;
     const dx = group.x() - origin.x;
     const dy = group.y() - origin.y;
 
-    selectedMemberIds.forEach(id => {
+    activeDragIds.forEach(id => {
       if (id !== m.id && memberNodes[id] && dragStartPositions[id]) {
         memberNodes[id].position({
           x: dragStartPositions[id].x + dx,
@@ -871,7 +900,8 @@ function buildMemberNode(m, r) {
 
   group.on('dragend', () => {
     const targetPt = getTargetPointCoords();
-    selectedMemberIds.forEach(id => {
+    const activeDragIds = group.getAttr('activeDragIds') || [m.id];
+    activeDragIds.forEach(id => {
       const target = scenes[currentSceneIdx].members.find(item => item.id === id);
       const node = memberNodes[id];
       if (target && node) {
@@ -896,7 +926,6 @@ function renderScene(sceneIndex, animate = true) {
   const sceneData = scenes[sceneIndex];
   if (!sceneData) return;
 
-  // Sinkronkan isi bilah catatan formasi
   if (sceneNoteInputEl) {
     sceneNoteInputEl.value = sceneData.note || '';
   }
@@ -910,14 +939,15 @@ function renderScene(sceneIndex, animate = true) {
     }
   });
 
-  sceneData.members.forEach(m => {
+  sceneData.members.forEach((m, idx) => {
+    ensureMemberDisplayFields(m, idx + 1);
     if (!memberNodes[m.id]) {
-      const node = buildMemberNode(m, r);
+      const node = buildMemberNode(m, r, idx);
       troopLayer.add(node);
       memberNodes[m.id] = node;
     } else {
       const lbl = memberNodes[m.id].findOne('.labelText');
-      if (lbl) lbl.text(m.label);
+      if (lbl) lbl.text(m.numLabel);
 
       const hoverText = memberNodes[m.id].findOne('.hoverTagText');
       if (hoverText) hoverText.text(m.note ? `${m.label} : ${m.note}` : m.label);
@@ -1114,14 +1144,15 @@ document.getElementById('btnApplyUniform').addEventListener('click', () => {
 
 document.getElementById('btnAddMember').addEventListener('click', () => {
   saveHistoryState();
-  const nextNum = scenes[currentSceneIdx].members.length + 1;
+  const nextNum = scenes[currentSceneIdx].members.filter(m => m.id !== 'D').length + 1;
   const targetPt = getTargetPointCoords();
   const mx = Math.round(fieldW / 2);
   const my = Math.round(fieldH / 2);
 
   const newMember = {
     id: 'P' + Date.now(),
-    label: String(nextNum),
+    numLabel: String(nextNum),
+    label: `Pasukan ${nextNum}`,
     note: '',
     color: '#2563eb',
     uniform: getDefaultUniform(false),
@@ -1199,9 +1230,7 @@ function centerFormationOnField() {
 
   saveHistoryState();
 
-  // 1. Jika ada titik yang diblok (termasuk jika hanya Danton yang diblok)
   if (selectedMemberIds.length > 0) {
-    // Jika hanya titik Danton ('D') yang dipilih, kembalikan tepat ke tengah Kotak Danton
     if (selectedMemberIds.length === 1 && selectedMemberIds[0] === 'D') {
       const danton = sceneData.members.find(m => m.id === 'D');
       const zBox = getSpecialZoneRect();
@@ -1210,7 +1239,6 @@ function centerFormationOnField() {
         danton.y = Math.round(zBox.y + zBox.height / 2);
       }
     } else {
-      // Ketengahkan titik-titik yang diblok ke tengah lapangan
       const targets = sceneData.members.filter(m => selectedMemberIds.includes(m.id));
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       targets.forEach(m => {
@@ -1227,8 +1255,6 @@ function centerFormationOnField() {
       });
     }
   } else {
-    // 2. Jika tidak ada yang diblok: ketengahkan seluruh pasukan ke tengah lapangan
-    //    DAN ketengahkan Danton ('D') tepat ke tengah Kotak Danton
     const troops = sceneData.members.filter(m => m.id !== 'D');
     if (troops.length > 0) {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -1266,7 +1292,7 @@ if (btnCenterEl) {
 }
 
 // ============================================================================
-// BAGIAN 8: MODE SIMULASI 5D + LABEL NAMA & CATATAN DI ATAS KEPALA ORANG
+// BAGIAN 8: MODE SIMULASI 5D + BLOK LANGSUNG & SOROTAN KHUSUS NAMA
 // ============================================================================
 function triggerHaptic5D(ms = 16) {
   if (navigator.vibrate) {
@@ -1473,9 +1499,9 @@ function init5DScene() {
 
     let isDraggingCam = false;
     let isBlocking5D = false;
+    let didDragBlock5D = false;
     let blockStart5D = { x: 0, y: 0 };
     let draggedMemberId = null;
-    let clickedMember5D = null;
     let didMove5D = false;
     let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     let dragStart3DPositions = {};
@@ -1485,6 +1511,8 @@ function init5DScene() {
 
     const selBoxEl = document.getElementById('selectionBox5D');
     const domEl = threeRenderer.domElement;
+
+    domEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
     domEl.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -1505,14 +1533,13 @@ function init5DScene() {
 
     domEl.addEventListener('pointerdown', (e) => {
       const rect = domEl.getBoundingClientRect();
-      if (isBlockSelectMode) {
-        isBlocking5D = true;
-        blockStart5D = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        selBoxEl.style.left = blockStart5D.x + 'px';
-        selBoxEl.style.top = blockStart5D.y + 'px';
-        selBoxEl.style.width = '0px';
-        selBoxEl.style.height = '0px';
-        selBoxEl.classList.remove('hidden');
+
+      // Klik kanan / tombol tengah mouse untuk putar kamera 5D
+      if (e.button === 2 || e.button === 1) {
+        isDraggingCam = true;
+        didMove5D = false;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
         return;
       }
 
@@ -1532,26 +1559,28 @@ function init5DScene() {
         draggedMemberId = hits[0].object.userData.memberId;
         didMove5D = false;
 
-        if (!selectedMemberIds.includes(draggedMemberId)) {
-          setSelectedMembers([draggedMemberId]);
-          clickedMember5D = null;
-        } else {
-          clickedMember5D = draggedMemberId;
-        }
-
         saveHistoryState();
         triggerHaptic5D(15);
 
+        const activeDragIds5D = selectedMemberIds.includes(draggedMemberId)
+          ? selectedMemberIds
+          : [draggedMemberId];
+
         rc.ray.intersectPlane(dragPlane, dragOriginPoint);
         dragStart3DPositions = {};
-        selectedMemberIds.forEach(id => {
+        activeDragIds5D.forEach(id => {
           if (threeMembers[id]) dragStart3DPositions[id] = threeMembers[id].position.clone();
         });
       } else {
-        isDraggingCam = true;
-        didMove5D = false;
-        prevPointerX = e.clientX;
-        prevPointerY = e.clientY;
+        // Geser langsung di area kosong 5D -> Kotak Blok Otomatis (tanpa perlu klik tombol Blok)
+        isBlocking5D = true;
+        didDragBlock5D = false;
+        blockStart5D = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        selBoxEl.style.left = blockStart5D.x + 'px';
+        selBoxEl.style.top = blockStart5D.y + 'px';
+        selBoxEl.style.width = '0px';
+        selBoxEl.style.height = '0px';
+        selBoxEl.classList.remove('hidden');
       }
     });
 
@@ -1562,10 +1591,14 @@ function init5DScene() {
       if (isBlocking5D) {
         const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
         const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+        const w = Math.abs(curX - blockStart5D.x);
+        const h = Math.abs(curY - blockStart5D.y);
+        if (w > 5 || h > 5) didDragBlock5D = true;
+
         selBoxEl.style.left = Math.min(blockStart5D.x, curX) + 'px';
         selBoxEl.style.top = Math.min(blockStart5D.y, curY) + 'px';
-        selBoxEl.style.width = Math.abs(curX - blockStart5D.x) + 'px';
-        selBoxEl.style.height = Math.abs(curY - blockStart5D.y) + 'px';
+        selBoxEl.style.width = w + 'px';
+        selBoxEl.style.height = h + 'px';
         return;
       }
 
@@ -1577,9 +1610,8 @@ function init5DScene() {
           const dx = currentHit.x - dragOriginPoint.x;
           const dz = currentHit.z - dragOriginPoint.z;
 
-          selectedMemberIds.forEach(id => {
+          Object.entries(dragStart3DPositions).forEach(([id, startP]) => {
             const fig = threeMembers[id];
-            const startP = dragStart3DPositions[id];
             if (fig && startP) {
               const nx = startP.x + dx;
               const nz = startP.z + dz;
@@ -1617,6 +1649,11 @@ function init5DScene() {
         const boxBottom = boxTop + parseFloat(selBoxEl.style.height);
         selBoxEl.classList.add('hidden');
 
+        if (!didDragBlock5D) {
+          setSelectedMembers([]);
+          return;
+        }
+
         const matched = [];
         const rect = domEl.getBoundingClientRect();
         Object.entries(threeMembers).forEach(([id, fig]) => {
@@ -1630,20 +1667,19 @@ function init5DScene() {
         });
 
         setSelectedMembers(matched);
+        if (matched.length > 0) setStatus(`${matched.length} titik terblok`);
       }
 
       if (draggedMemberId) {
-        if (!didMove5D && clickedMember5D) {
-          toggleMemberSelection(clickedMember5D);
-        } else if (didMove5D) {
+        if (!didMove5D) {
+          toggleCustomMemberSelection(draggedMemberId);
+        } else {
           triggerAutoSave();
         }
         draggedMemberId = null;
-        clickedMember5D = null;
       }
 
       if (isDraggingCam) {
-        if (!didMove5D) setSelectedMembers([]);
         isDraggingCam = false;
       }
     });
@@ -1696,10 +1732,10 @@ function create5DHumanFigure(member) {
   selRing.visible = selectedMemberIds.includes(member.id);
   group.add(selRing);
 
-  // Sprite Nama & Catatan di atas kepala karakter 5D saat disorot
+  // Sorotan khusus menampilkan NAMA di atas kepala karakter 5D
   const nameText = member.note ? `${member.label} : ${member.note}` : member.label;
   const nameSprite = create5DNameplateSprite(nameText);
-  nameSprite.visible = selectedMemberIds.includes(member.id) && selectedMemberIds.length === 1;
+  nameSprite.visible = selectedMemberIds.includes(member.id);
   group.add(nameSprite);
 
   const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.14, 12), bottomMat);
@@ -1829,7 +1865,7 @@ function update5DSelectionHighlight() {
 
     if (fig.userData.nameSprite) {
       fig.remove(fig.userData.nameSprite);
-      if (isSel && selectedMemberIds.length === 1 && sceneData) {
+      if (isSel && sceneData) {
         const m = sceneData.members.find(item => item.id === id);
         if (m) {
           const textStr = m.note ? `${m.label} : ${m.note}` : m.label;
@@ -1938,7 +1974,8 @@ function rebuild5DFieldAndTroops() {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData) return;
 
-  sceneData.members.forEach(m => {
+  sceneData.members.forEach((m, idx) => {
+    ensureMemberDisplayFields(m, idx + 1);
     const fig = create5DHumanFigure(m);
     const pos = map2DTo3D(m.x, m.y);
     fig.position.set(pos.x, 0, pos.z);
@@ -2154,7 +2191,6 @@ function renderTimelineUI() {
       if (!isPlaying) renameActiveScene();
     };
 
-    // Drag-and-drop urutan kartu hitungan (PC & Browser modern)
     card.addEventListener('dragstart', () => {
       draggedSceneIdx = idx;
       card.classList.add('dragging');
@@ -2180,7 +2216,6 @@ function renderTimelineUI() {
 
     listEl.appendChild(card);
 
-    // Otomatis gulir kartu aktif agar terlihat saat di-swipe
     if (idx === currentSceneIdx) {
       setTimeout(() => {
         card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -2189,7 +2224,6 @@ function renderTimelineUI() {
   });
 }
 
-// Tombol panah navigasi swipe kiri/kanan hitungan
 document.getElementById('btnPrevScene').addEventListener('click', () => {
   if (!isPlaying && currentSceneIdx > 0) {
     renderScene(currentSceneIdx - 1);
@@ -2202,7 +2236,6 @@ document.getElementById('btnNextScene').addEventListener('click', () => {
   }
 });
 
-// Gesture Swipe Kiri/Kanan di area luar lapang (atau pada timeline) untuk pindah hitungan
 let touchSwipeStartX = 0;
 let touchSwipeStartY = 0;
 const timelinePanelEl = document.querySelector('.timeline-panel');
