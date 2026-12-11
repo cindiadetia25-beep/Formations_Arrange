@@ -1,6 +1,3 @@
-/* ========================================================================== */
-/* BAGIAN 1: RESET DASAR & TATA LETAK BODY (100DVH MOBILE-FRIENDLY)           */
-/* ========================================================================== */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -12,33 +9,46 @@
 body {
   background-color: #12151c;
   color: #f1f5f9;
-  display: flex;
-  flex-direction: column;
   height: 100dvh;
   min-height: -webkit-fill-available;
-  overflow: hidden;
+  overflow: auto;
   user-select: none;
 }
 
-/* ========================================================================== */
-/* BAGIAN 2: HEADER TOOLBAR & SUB-TOOLBAR (TAB MODE LKBB / RUKIBRA)           */
-/* ========================================================================== */
+.app-viewport {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  transform-origin: top left;
+}
+
+.ico {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  fill: none;
+  vertical-align: -1px;
+}
+
+/* TOOLBAR & SUB-TOOLBAR */
 .toolbar {
   background-color: #1e293b;
-  padding: 6px 10px;
+  padding: 5px 8px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border-bottom: 1px solid #334155;
   flex-shrink: 0;
 }
 
 .brand {
   font-weight: 800;
-  font-size: 0.92rem;
-  letter-spacing: 1px;
+  font-size: 0.88rem;
+  letter-spacing: 0.8px;
 }
 
 .brand span {
@@ -48,27 +58,42 @@ body {
 
 .actions {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
 }
 
 .sub-toolbar {
   background-color: #0f172a;
-  padding: 5px 8px;
+  padding: 4px 8px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 4px;
   border-bottom: 1px solid #1e293b;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   flex-shrink: 0;
 }
 
-.mode-switch-group, .field-size-group, .history-group {
+.mode-switch-group, .field-size-group, .history-group, .zoom-ui-group {
   display: flex;
   align-items: center;
   gap: 3px;
+}
+
+.zoom-ui-group {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 5px;
+  padding: 1px 3px;
+}
+
+.zoom-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #facc15;
+  min-width: 32px;
+  text-align: center;
 }
 
 .btn.mode-tab {
@@ -85,16 +110,14 @@ body {
   border-color: #f87171;
 }
 
-/* ========================================================================== */
-/* BAGIAN 3: INPUT & GAYA TOMBOL                                              */
-/* ========================================================================== */
+/* INPUT & TOMBOL */
 input[type="text"], select {
   background: #0f172a;
   border: 1px solid #475569;
   color: white;
   padding: 4px 7px;
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   max-width: 105px;
 }
 
@@ -102,35 +125,29 @@ input[type="number"] {
   background: #1e293b;
   border: 1px solid #475569;
   color: white;
-  padding: 3px 3px;
+  padding: 3px 2px;
   border-radius: 5px;
-  width: 34px;
+  width: 32px;
   text-align: center;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 .btn {
-  padding: 5px 8px;
+  padding: 4px 7px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   font-weight: 600;
-  font-size: 0.73rem;
+  font-size: 0.7rem;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
 }
 
-.btn:active {
-  transform: scale(0.96);
-}
-
-.btn.small {
-  padding: 4px 6px;
-  font-size: 0.68rem;
-}
-
-.btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
+.btn:active { transform: scale(0.96); }
+.btn.small { padding: 3px 6px; font-size: 0.66rem; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .btn.active-mode {
   background: #eab308 !important;
@@ -160,9 +177,7 @@ input[type="number"] {
 .btn.indigo { background: #4f46e5; color: white; }
 .btn.rose { background: #be123c; color: white; }
 
-/* ========================================================================== */
-/* BAGIAN 4: WORKSPACE LANDSCAPE, KANVAS 2D/5D & KOTAK SELEKSI BLOK 5D        */
-/* ========================================================================== */
+/* WORKSPACE */
 .workspace {
   flex: 1;
   display: flex;
@@ -170,29 +185,82 @@ input[type="number"] {
   align-items: center;
   justify-content: center;
   padding: 4px 8px;
-  overflow: hidden;
   min-height: 0;
+  gap: 4px;
 }
 
 .field-info {
   background: #334155;
   padding: 3px 12px;
-  border-radius: 4px 4px 0 0;
-  font-size: 0.65rem;
+  border-radius: 4px;
+  font-size: 0.64rem;
   font-weight: bold;
   letter-spacing: 0.5px;
-  color: #cbd5e1;
+  color: #f8fafc;
 }
 
+/* KARTU SOROT NAMA & CATATAN PER TITIK */
+.member-inspector {
+  width: 100%;
+  max-width: 440px;
+  background: #1e293b;
+  border: 1.5px solid #facc15;
+  border-radius: 8px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.inspector-top, .inspector-note-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.inspector-badge {
+  background: #facc15;
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.inspector-name-input {
+  flex: 1;
+  max-width: none !important;
+  background: #0f172a !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  border: 1px solid #64748b !important;
+}
+
+.inspector-note-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #facc15;
+  white-space: nowrap;
+}
+
+.inspector-note-input {
+  flex: 1;
+  max-width: none !important;
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+  font-size: 0.7rem !important;
+}
+
+/* KONSOL 5D */
 .camera-console {
   display: flex;
   flex-direction: column;
   gap: 3px;
   background: #0f172a;
   border: 1px solid #334155;
-  border-bottom: none;
   padding: 4px 6px;
-  border-radius: 4px 4px 0 0;
+  border-radius: 6px;
 }
 
 .console-row {
@@ -245,7 +313,6 @@ input[type="number"] {
   background-color: transparent;
   touch-action: none;
   position: relative;
-  z-index: 5;
 }
 
 #canvas-5d-container {
@@ -254,7 +321,6 @@ input[type="number"] {
   touch-action: none;
   overflow: hidden;
   position: relative;
-  z-index: 5;
 }
 
 .selection-box-5d {
@@ -266,7 +332,6 @@ input[type="number"] {
 }
 
 .quick-tools {
-  margin-top: 5px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -274,7 +339,6 @@ input[type="number"] {
 }
 
 .direction-tools {
-  margin-top: 4px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -299,57 +363,50 @@ input[type="number"] {
   border: 1px solid #475569;
   border-radius: 5px;
   padding: 3px 6px;
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.dir-btn:active {
-  background: #0d9488;
-  border-color: #2dd4bf;
-  color: #ffffff;
+.dir-btn:active { background: #0d9488; color: #ffffff; }
+.dir-btn.maju { background: #065f46; border-color: #10b981; color: #a7f3d0; }
+.dir-btn.mundur { background: #7c2d12; border-color: #f97316; color: #fed7aa; }
+.dir-btn.haluan { background: #1e1b4b; border-color: #6366f1; color: #c7d2fe; }
+
+/* BILAH CATATAN FORMASI */
+.notes-bar {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 8px;
 }
 
-.dir-btn.maju {
-  background: #065f46;
-  border-color: #10b981;
-  color: #a7f3d0;
+.notes-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
 }
 
-.dir-btn.maju:active {
-  background: #059669;
-  color: #ffffff;
+.scene-note-input {
+  flex: 1;
+  max-width: none !important;
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border: 1px solid #475569 !important;
+  font-size: 0.72rem !important;
 }
 
-.dir-btn.mundur {
-  background: #7c2d12;
-  border-color: #f97316;
-  color: #fed7aa;
-}
-
-.dir-btn.mundur:active {
-  background: #ea580c;
-  color: #ffffff;
-}
-
-.dir-btn.haluan {
-  background: #1e1b4b;
-  border-color: #6366f1;
-  color: #c7d2fe;
-}
-
-.dir-btn.haluan:active {
-  background: #4f46e5;
-  color: #ffffff;
-}
-
-/* ========================================================================== */
-/* BAGIAN 5: PANEL TIMELINE HITUNGAN & BADGE AUDIO                            */
-/* ========================================================================== */
+/* TIMELINE & SWIPE */
 .timeline-panel {
   background-color: #1e293b;
   border-top: 1px solid #334155;
-  padding: 6px 10px 12px 10px;
+  padding: 6px 8px 10px 8px;
   flex-shrink: 0;
 }
 
@@ -358,11 +415,11 @@ input[type="number"] {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .status {
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   color: #94a3b8;
   margin-left: auto;
 }
@@ -389,11 +446,26 @@ input[type="number"] {
   padding: 0 4px;
 }
 
+.timeline-swipe-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swipe-nav-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 7px !important;
+}
+
 .scene-list {
+  flex: 1;
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  scroll-behavior: smooth;
   padding-bottom: 2px;
+  touch-action: pan-x;
 }
 
 .scene-card {
@@ -401,28 +473,31 @@ input[type="number"] {
   border: 2px solid #334155;
   padding: 5px 10px;
   border-radius: 8px;
-  min-width: 82px;
+  min-width: 84px;
   text-align: center;
-  cursor: pointer;
+  cursor: grab;
   font-size: 0.72rem;
   font-weight: bold;
   white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, border-color 0.15s ease;
 }
 
 .scene-card.active {
   border-color: #ef4444;
   background: #281a21;
+  color: #ffffff;
 }
 
-/* ========================================================================== */
-/* BAGIAN 6: CUSTOM POP-UP MODAL, WARNA SERAGAM & WARNA LAPANGAN              */
-/* ========================================================================== */
+.scene-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+
+/* MODAL */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   background: rgba(0, 0, 0, 0.78);
   display: flex;
   align-items: center;
@@ -441,18 +516,8 @@ input[type="number"] {
   text-align: center;
 }
 
-.modal-box h3 {
-  font-size: 1rem;
-  margin-bottom: 8px;
-  color: #f8fafc;
-}
-
-.modal-box p {
-  font-size: 0.85rem;
-  color: #cbd5e1;
-  margin-bottom: 14px;
-  line-height: 1.4;
-}
+.modal-box h3 { font-size: 1rem; margin-bottom: 8px; color: #f8fafc; }
+.modal-box p { font-size: 0.85rem; color: #cbd5e1; margin-bottom: 14px; line-height: 1.4; }
 
 .modal-input {
   width: 100% !important;
@@ -511,11 +576,5 @@ input[type="number"] {
   gap: 10px;
 }
 
-.modal-buttons .btn {
-  min-width: 85px;
-  padding: 7px 14px;
-}
-
-.hidden {
-  display: none !important;
-}
+.modal-buttons .btn { min-width: 85px; padding: 7px 14px; }
+.hidden { display: none !important; }
