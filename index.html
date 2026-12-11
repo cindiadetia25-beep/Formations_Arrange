@@ -1,150 +1,174 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 1: META DATA, JUDUL & LIBRARY EKSTERNAL (KONVA & THREE.JS)      -->
-  <!-- ====================================================================== -->
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0, user-scalable=yes">
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 2: HEADER UTAMA & KONTROL DATABASE (SIMPAN / MUAT / HAPUS)      -->
-  <!-- ====================================================================== -->
-  <header class="toolbar">
-    <div class="brand">PASKIBRA<span>ARRANGE</span></div>
-    <div class="actions">
-      <input type="text" id="formationName" placeholder="Nama Formasi" />
-      <button id="btnSave" class="btn primary">Simpan</button>
-      <select id="savedList">
-        <option value="">-- Muat --</option>
-      </select>
-      <button id="btnDeleteProject" class="btn danger small" title="Hapus Project Tersimpan">🗑️</button>
-    </div>
-  </header>
-
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 3: SUB-TOOLBAR (MODE LKBB/RUKIBRA, LAPANG, WARNA, 5D & UNDO)    -->
-  <!-- ====================================================================== -->
-  <section class="sub-toolbar">
-    <div class="mode-switch-group">
-      <button id="btnModeLKBB" class="btn mode-tab active" title="Slide 1: Lomba LKBB dengan Kotak Danton">🎖️ LKBB</button>
-      <button id="btnModeRukibra" class="btn mode-tab" title="Slide 2: RUKIBRA dengan Tiang Bendera">🇮🇩 RUKIBRA</button>
-    </div>
-    <div class="field-size-group">
-      <input type="number" id="fieldLength" value="22" min="5" max="100" title="Panjang (m)">
-      <span>x</span>
-      <input type="number" id="fieldWidth" value="15" min="5" max="100" title="Lebar (m)">
-      <button id="btnApplyField" class="btn secondary small">Set</button>
-      <button id="btnFieldColor" class="btn secondary small" title="Ganti Warna Lapangan">🎨 Lapang</button>
-    </div>
-    <div class="history-group">
-      <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">👤</button>
-      <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D Manusia AI">✨ 5D</button>
-      <button id="btnUndo" class="btn secondary small" disabled>↩</button>
-      <button id="btnRedo" class="btn secondary small" disabled>↪</button>
-    </div>
-  </section>
-
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 4: AREA KERJA KANVAS LANDSCAPE (2D, KOTAK D/TIANG, 5D & KONSOLE)-->
-  <!-- ====================================================================== -->
-  <main class="workspace">
-    <div class="field-info">
-      <span id="fieldLabel">MODE LKBB (DANTON) — DP KANAN (22m x 15m)</span>
-    </div>
-
-    <!-- Konsol Kamera & Arah Hadap Pasukan (Muncul Saat Mode 5D Aktif) -->
-    <div id="cameraConsole5D" class="camera-console hidden">
-      <div class="console-row">
-        <span class="console-tag">Kamera:</span>
-        <button class="cam-btn active" data-view="lomba" title="Kamera Tribun Lomba">Lomba</button>
-        <button class="cam-btn" data-view="juri" title="Sudut Dewan Juri">DP/Juri</button>
-        <button class="cam-btn" data-view="belakang" title="Sudut Belakang">Belakang</button>
-        <button class="cam-btn" data-view="danton" title="Sudut Sisi Danton / Tiang">Depan D/Tiang</button>
-        <button class="cam-btn" data-view="atas" title="Tampak Atas">Atas</button>
+  <div id="appViewport" class="app-viewport">
+    <!-- HEADER UTAMA -->
+    <header class="toolbar">
+      <div class="brand">PASKIBRA<span>ARRANGE</span></div>
+      <div class="actions">
+        <input type="text" id="formationName" placeholder="Nama Formasi" />
+        <button id="btnSave" class="btn primary">Simpan</button>
+        <select id="savedList">
+          <option value="">-- Muat --</option>
+        </select>
+        <button id="btnDeleteProject" class="btn danger small" title="Hapus Project Tersimpan">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0v14h10V6"/></svg>
+        </button>
       </div>
-      <div class="console-row">
-        <span class="console-tag">Hadap:</span>
-        <button class="face-btn" data-face="target" title="Hadap ke Danton / Tiang Bendera">Ke D/Tiang</button>
-        <button class="face-btn" data-face="dp" title="Hadap Dewan Juri">Ke DP</button>
-        <button class="face-btn" data-face="belakang" title="Hadap Belakang">Blkg</button>
-        <button class="face-btn" data-face="kiri" title="Hadap Kiri">Kiri</button>
-        <button class="face-btn" data-face="kanan" title="Hadap Kanan">Kanan</button>
-        <button id="btnFaceRotate" class="face-btn" title="Putar 45 Derajat">↻ 45°</button>
+    </header>
+
+    <!-- SUB-TOOLBAR: MODE, UKURAN LAPANG, ZOOM LAYAR & UNDO -->
+    <section class="sub-toolbar">
+      <div class="mode-switch-group">
+        <button id="btnModeLKBB" class="btn mode-tab active" title="Slide 1: LKBB">LKBB</button>
+        <button id="btnModeRukibra" class="btn mode-tab" title="Slide 2: RUKIBRA">RUKIBRA</button>
       </div>
-    </div>
 
-    <!-- Wadah Lapangan 2D Landscape -->
-    <div id="fieldWrapper2D" class="field-wrapper">
-      <div id="canvas-container"></div>
-    </div>
+      <div class="field-size-group">
+        <input type="number" id="fieldLength" value="22" min="5" max="100" title="Panjang (m)">
+        <span>x</span>
+        <input type="number" id="fieldWidth" value="15" min="5" max="100" title="Lebar (m)">
+        <button id="btnApplyField" class="btn secondary small">Set</button>
+        <button id="btnFieldColor" class="btn secondary small" title="Warna Lapangan">Lapang</button>
+      </div>
 
-    <!-- Wadah Simulasi 5D Manusia AI + Overlay Kotak Blok -->
-    <div id="wrapper5D" class="field-wrapper hidden">
-      <div id="canvas-5d-container"></div>
-      <div id="selectionBox5D" class="selection-box-5d hidden"></div>
-    </div>
+      <div class="history-group">
+        <div class="zoom-ui-group" title="Zoom Tampilan Layar">
+          <button id="btnZoomOut" class="btn secondary small">−</button>
+          <span id="zoomLevelText" class="zoom-badge">100%</span>
+          <button id="btnZoomIn" class="btn secondary small">+</button>
+        </div>
+        <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">Bentuk</button>
+        <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D">5D</button>
+        <button id="btnUndo" class="btn secondary small" disabled title="Undo">↩</button>
+        <button id="btnRedo" class="btn secondary small" disabled title="Redo">↪</button>
+      </div>
+    </section>
 
-    <!-- Alat Cepat Pasukan, Blok Seleksi & Kustom Seragam -->
-    <div class="quick-tools">
-      <button id="btnSelectBox" class="btn secondary small" title="Seret Kotak untuk Blok Banyak Titik di 5D">⬚ Blok</button>
-      <button id="btnUniformColor" class="btn secondary small" title="Ganti Warna Topi, Baju, Celana & Sepatu">🎨 Seragam</button>
-      <button id="btnAddMember" class="btn secondary small">+ Pasukan</button>
-      <button id="btnRenameMember" class="btn secondary small" disabled>✎ Nama</button>
-      <button id="btnDeleteSelected" class="btn warning small" disabled>Hapus</button>
-      <button id="btnClearAll" class="btn danger small">Kosongkan</button>
-      <button id="btnResetPos" class="btn secondary small">Reset</button>
-    </div>
+    <!-- AREA KERJA UTAMA -->
+    <main class="workspace">
+      <div class="field-info">
+        <span id="fieldLabel">MODE LKBB (DANTON) — DP KANAN (22m x 15m)</span>
+      </div>
 
-    <!-- Panel Kontrol Arah Hadap, Maju, Mundur & Haluan -->
-    <div class="direction-tools">
-      <span class="dir-label">Arah:</span>
-      <button class="dir-btn" data-dir="atas" title="Hadap Atas (Utara Lapang)">⬆ Atas</button>
-      <button class="dir-btn" data-dir="bawah" title="Hadap Bawah (Ke Danton/Tiang)">⬇ Bawah</button>
-      <button class="dir-btn" data-dir="kiri" title="Hadap Kiri">⬅ Kiri</button>
-      <button class="dir-btn" data-dir="kanan" title="Hadap Kanan (Ke DP)">➡ Kanan</button>
-      <button class="dir-btn" data-dir="serong_kiri">↖ Serong Kiri</button>
-      <button class="dir-btn" data-dir="serong_kanan">↗ Serong Kanan</button>
-      <button class="dir-btn maju" data-dir="maju" title="Majukan Titik Sesuai Arah Hadap">⏩ Maju</button>
-      <button class="dir-btn mundur" data-dir="mundur" title="Mundurkan Titik Berlawanan Arah Hadap">⏪ Mundur</button>
-      <button class="dir-btn haluan" data-dir="haluan_kiri" title="Haluan / Melintang Kiri">↖ Haluan Kiri</button>
-      <button class="dir-btn haluan" data-dir="haluan_kanan" title="Haluan / Melintang Kanan">↗ Haluan Kanan</button>
-    </div>
-  </main>
+      <!-- KARTU SOROT TITIK / ORANG (MUNCUL SAAT 1 TITIK DIPILIH DI 2D ATAU 5D) -->
+      <div id="memberInspector" class="member-inspector hidden">
+        <div class="inspector-top">
+          <span class="inspector-badge" id="inspectorIdBadge">#1</span>
+          <input type="text" id="inspectorNameInput" class="inspector-name-input" maxlength="16" placeholder="Nama pasukan..." />
+          <button id="btnSaveInspector" class="btn primary small">OK</button>
+        </div>
+        <div class="inspector-note-row">
+          <span class="inspector-note-label" id="inspectorNotePrefix">Catatan:</span>
+          <input type="text" id="inspectorNoteInput" class="inspector-note-input" maxlength="60" placeholder="Contoh: 4 langkah ke depan" />
+        </div>
+      </div>
 
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 5: PANEL TIMELINE HITUNGAN (RENAME/HAPUS), AUDIO & VIDEO HD     -->
-  <!-- ====================================================================== -->
-  <footer class="timeline-panel">
-    <div class="playback-controls">
-      <button id="btnPlay" class="btn play small">▶ Play</button>
-      <button id="btnAddScene" class="btn add small">+ Hitungan</button>
-      <button id="btnRenameScene" class="btn secondary small" title="Ubah Nama Hitungan Aktif">✎ Hitungan</button>
-      <button id="btnDeleteScene" class="btn danger small" title="Hapus Hitungan Aktif">🗑️ Hitungan</button>
-      <button id="btnRecordVoice" class="btn rose small" title="Perintah Suara Perpang 57 & 58 Tahun 2018">🎙️ Suara</button>
-      <button id="btnAudio" class="btn purple small" title="Pilih File Lagu/Audio">🎵 File</button>
-      <button id="btnExportVideo" class="btn teal small" title="Download Video HD 1080p">⬇ Video HD</button>
-      <input type="file" id="audioInput" accept="audio/*" class="hidden">
-      <span id="statusText" class="status">Siap</span>
-    </div>
-    <div id="audioBadge" class="audio-badge hidden">
-      <span id="audioFileName">Audio aktif</span>
-      <button id="btnRemoveAudio" class="btn-remove-audio">✕</button>
-    </div>
-    <div id="sceneList" class="scene-list"></div>
-  </footer>
+      <!-- KONSOL KAMERA & ARAH HADAP (MODE 5D) -->
+      <div id="cameraConsole5D" class="camera-console hidden">
+        <div class="console-row">
+          <span class="console-tag">Kamera:</span>
+          <button class="cam-btn active" data-view="lomba">Lomba</button>
+          <button class="cam-btn" data-view="juri">DP/Juri</button>
+          <button class="cam-btn" data-view="belakang">Belakang</button>
+          <button class="cam-btn" data-view="danton">Depan D/Tiang</button>
+          <button class="cam-btn" data-view="atas">Atas</button>
+        </div>
+        <div class="console-row">
+          <span class="console-tag">Hadap:</span>
+          <button class="face-btn" data-face="target">Ke D/Tiang</button>
+          <button class="face-btn" data-face="dp">Ke DP</button>
+          <button class="face-btn" data-face="belakang">Blkg</button>
+          <button class="face-btn" data-face="kiri">Kiri</button>
+          <button class="face-btn" data-face="kanan">Kanan</button>
+          <button id="btnFaceRotate" class="face-btn">Putar 45°</button>
+        </div>
+      </div>
 
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 6: MODAL POP-UP UMUM, WARNA SERAGAM & WARNA LAPANGAN            -->
-  <!-- ====================================================================== -->
+      <!-- WADAH LAPANGAN 2D -->
+      <div id="fieldWrapper2D" class="field-wrapper">
+        <div id="canvas-container"></div>
+      </div>
+
+      <!-- WADAH SIMULASI 5D -->
+      <div id="wrapper5D" class="field-wrapper hidden">
+        <div id="canvas-5d-container"></div>
+        <div id="selectionBox5D" class="selection-box-5d hidden"></div>
+      </div>
+
+      <!-- ALAT CEPAT PASUKAN -->
+      <div class="quick-tools">
+        <button id="btnSelectBox" class="btn secondary small" title="Blok Banyak Titik">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/></svg> Blok
+        </button>
+        <button id="btnUniformColor" class="btn secondary small" title="Warna Seragam">Seragam</button>
+        <button id="btnAddMember" class="btn secondary small">+ Pasukan</button>
+        <button id="btnRenameMember" class="btn secondary small" disabled>Edit Nama</button>
+        <button id="btnDeleteSelected" class="btn warning small" disabled>Hapus</button>
+        <button id="btnClearAll" class="btn danger small">Kosongkan</button>
+        <button id="btnResetPos" class="btn secondary small">Reset</button>
+      </div>
+
+      <!-- PANEL ARAH HADAP & LANGKAH -->
+      <div class="direction-tools">
+        <span class="dir-label">Arah:</span>
+        <button class="dir-btn" data-dir="atas">↑ Atas</button>
+        <button class="dir-btn" data-dir="bawah">↓ Bawah</button>
+        <button class="dir-btn" data-dir="kiri">← Kiri</button>
+        <button class="dir-btn" data-dir="kanan">→ Kanan</button>
+        <button class="dir-btn" data-dir="serong_kiri">↖ Serong Kiri</button>
+        <button class="dir-btn" data-dir="serong_kanan">↗ Serong Kanan</button>
+        <button class="dir-btn maju" data-dir="maju">» Maju</button>
+        <button class="dir-btn mundur" data-dir="mundur">« Mundur</button>
+        <button class="dir-btn haluan" data-dir="haluan_kiri">↺ Haluan Kiri</button>
+        <button class="dir-btn haluan" data-dir="haluan_kanan">↻ Haluan Kanan</button>
+      </div>
+
+      <!-- BILAH CATATAN ARAH JALAN FORMASI (PER HITUNGAN) -->
+      <div class="notes-bar">
+        <span class="notes-tag">Catatan Formasi:</span>
+        <input type="text" id="sceneNoteInput" class="scene-note-input" placeholder="Tulis arah jalan formasi hitungan ini..." />
+      </div>
+    </main>
+
+    <!-- PANEL TIMELINE HITUNGAN (SWIPE & GESER URUTAN) -->
+    <footer class="timeline-panel">
+      <div class="playback-controls">
+        <button id="btnPlay" class="btn play small">▶ Play</button>
+        <button id="btnAddScene" class="btn add small">+ Hitungan</button>
+        <button id="btnRenameScene" class="btn secondary small">Ubah Nama</button>
+        <button id="btnDeleteScene" class="btn danger small">Hapus</button>
+        <button id="btnRecordVoice" class="btn rose small">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zm7 9a7 7 0 0 1-14 0m7 7v4m-4 0h8"/></svg> Suara
+        </button>
+        <button id="btnAudio" class="btn purple small">♪ File</button>
+        <button id="btnExportVideo" class="btn teal small">↓ Video HD</button>
+        <input type="file" id="audioInput" accept="audio/*" class="hidden">
+        <span id="statusText" class="status">Siap</span>
+      </div>
+      <div id="audioBadge" class="audio-badge hidden">
+        <span id="audioFileName">Audio aktif</span>
+        <button id="btnRemoveAudio" class="btn-remove-audio">✕</button>
+      </div>
+      <div class="timeline-swipe-row">
+        <button id="btnPrevScene" class="btn secondary small swipe-nav-btn" title="Hitungan Sebelumnya">◀</button>
+        <div id="sceneList" class="scene-list" title="Geser atau seret kartu untuk mengurutkan hitungan"></div>
+        <button id="btnNextScene" class="btn secondary small swipe-nav-btn" title="Hitungan Berikutnya">▶</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL UMUM -->
   <div id="customModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3 id="modalTitle">Informasi</h3>
@@ -157,28 +181,16 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan Warna Seragam Lengkap -->
+  <!-- MODAL SERAGAM -->
   <div id="uniformModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3>Kustom Warna Seragam</h3>
       <p id="uniformTargetText">Terapkan ke pasukan terpilih</p>
       <div class="uniform-grid">
-        <label class="color-row">
-          <span>🎩 Topi Pet</span>
-          <input type="color" id="colorCap" value="#dc2626">
-        </label>
-        <label class="color-row">
-          <span>👕 Baju Atasan</span>
-          <input type="color" id="colorTop" value="#f8fafc">
-        </label>
-        <label class="color-row">
-          <span>👖 Celana Bawahan</span>
-          <input type="color" id="colorBottom" value="#1e3a8a">
-        </label>
-        <label class="color-row">
-          <span>🥾 Sepatu Boot</span>
-          <input type="color" id="colorBoots" value="#111827">
-        </label>
+        <label class="color-row"><span>Topi Pet</span><input type="color" id="colorCap" value="#dc2626"></label>
+        <label class="color-row"><span>Baju Atasan</span><input type="color" id="colorTop" value="#f8fafc"></label>
+        <label class="color-row"><span>Celana Bawahan</span><input type="color" id="colorBottom" value="#1e3a8a"></label>
+        <label class="color-row"><span>Sepatu Boot</span><input type="color" id="colorBoots" value="#111827"></label>
       </div>
       <div class="modal-buttons">
         <button id="btnCancelUniform" class="btn secondary">Batal</button>
@@ -187,7 +199,7 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan Warna Lapangan -->
+  <!-- MODAL WARNA LAPANGAN -->
   <div id="fieldColorModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3>Pilih Warna Lapangan</h3>
@@ -199,10 +211,7 @@
         <button type="button" class="preset-btn" data-color="#991b1b" style="background:#991b1b;color:#fff;">Lapang Merah</button>
       </div>
       <div class="uniform-grid">
-        <label class="color-row">
-          <span>🎨 Warna Custom</span>
-          <input type="color" id="colorFieldInput" value="#9ca3af">
-        </label>
+        <label class="color-row"><span>Warna Custom</span><input type="color" id="colorFieldInput" value="#9ca3af"></label>
       </div>
       <div class="modal-buttons">
         <button id="btnCancelFieldColor" class="btn secondary">Batal</button>
@@ -211,10 +220,7 @@
     </div>
   </div>
 
-  <!-- ====================================================================== -->
-  <!-- BAGIAN 7: SCRIPT UTAMA & REGISTRASI SERVICE WORKER                     -->
-  <!-- ====================================================================== -->
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
