@@ -1192,45 +1192,72 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
   setStatus("Reset selesai");
 });
 
-// Fitur Otomatis Ketengahkan Formasi (Berlaku untuk titik yang diblok atau seluruh pasukan di hitungan aktif)
+// Fitur Otomatis Ketengahkan Formasi & Posisi Kotak Danton
 function centerFormationOnField() {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData || sceneData.members.length === 0) return;
 
-  // Jika ada titik yang diblok, ketengahkan titik tersebut; jika tidak, ketengahkan semua pasukan (kecuali Danton)
-  const targets = selectedMemberIds.length > 0
-    ? sceneData.members.filter(m => selectedMemberIds.includes(m.id))
-    : sceneData.members.filter(m => m.id !== 'D');
-
-  if (targets.length === 0) return;
-
   saveHistoryState();
 
-  // 1. Cari batas paling kiri, kanan, atas, dan bawah dari kelompok pasukan
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  targets.forEach(m => {
-    if (m.x < minX) minX = m.x;
-    if (m.x > maxX) maxX = m.x;
-    if (m.y < minY) minY = m.y;
-    if (m.y > maxY) maxY = m.y;
-  });
+  // 1. Jika ada titik yang diblok (termasuk jika hanya Danton yang diblok)
+  if (selectedMemberIds.length > 0) {
+    // Jika hanya titik Danton ('D') yang dipilih, kembalikan tepat ke tengah Kotak Danton
+    if (selectedMemberIds.length === 1 && selectedMemberIds[0] === 'D') {
+      const danton = sceneData.members.find(m => m.id === 'D');
+      const zBox = getSpecialZoneRect();
+      if (danton) {
+        danton.x = Math.round(zBox.x + zBox.width / 2);
+        danton.y = Math.round(zBox.y + zBox.height / 2);
+      }
+    } else {
+      // Ketengahkan titik-titik yang diblok ke tengah lapangan
+      const targets = sceneData.members.filter(m => selectedMemberIds.includes(m.id));
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      targets.forEach(m => {
+        if (m.x < minX) minX = m.x;
+        if (m.x > maxX) maxX = m.x;
+        if (m.y < minY) minY = m.y;
+        if (m.y > maxY) maxY = m.y;
+      });
+      const deltaX = (fieldW / 2) - ((minX + maxX) / 2);
+      const deltaY = (fieldH / 2) - ((minY + maxY) / 2);
+      targets.forEach(m => {
+        m.x = Math.round(m.x + deltaX);
+        m.y = Math.round(m.y + deltaY);
+      });
+    }
+  } else {
+    // 2. Jika tidak ada yang diblok: ketengahkan seluruh pasukan ke tengah lapangan
+    //    DAN ketengahkan Danton ('D') tepat ke tengah Kotak Danton
+    const troops = sceneData.members.filter(m => m.id !== 'D');
+    if (troops.length > 0) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      troops.forEach(m => {
+        if (m.x < minX) minX = m.x;
+        if (m.x > maxX) maxX = m.x;
+        if (m.y < minY) minY = m.y;
+        if (m.y > maxY) maxY = m.y;
+      });
+      const deltaX = (fieldW / 2) - ((minX + maxX) / 2);
+      const deltaY = (fieldH / 2) - ((minY + maxY) / 2);
+      troops.forEach(m => {
+        m.x = Math.round(m.x + deltaX);
+        m.y = Math.round(m.y + deltaY);
+      });
+    }
 
-  // 2. Hitung selisih jarak antara titik tengah kelompok pasukan dan titik pusat lapangan
-  const groupCenterX = (minX + maxX) / 2;
-  const groupCenterY = (minY + maxY) / 2;
-  const deltaX = (fieldW / 2) - groupCenterX;
-  const deltaY = (fieldH / 2) - groupCenterY;
-
-  // 3. Geser seluruh titik target agar pas di tengah lapangan
-  targets.forEach(m => {
-    m.x = Math.round(m.x + deltaX);
-    m.y = Math.round(m.y + deltaY);
-  });
+    const danton = sceneData.members.find(m => m.id === 'D');
+    const zBox = getSpecialZoneRect();
+    if (danton) {
+      danton.x = Math.round(zBox.x + zBox.width / 2);
+      danton.y = Math.round(zBox.y + zBox.height / 2);
+    }
+  }
 
   renderScene(currentSceneIdx, true);
   if (is5DMode) sync5DPositions(true);
   triggerAutoSave();
-  setStatus("Formasi diketengahkan");
+  setStatus("Pasukan & Danton diketengahkan");
 }
 
 const btnCenterEl = document.getElementById('btnCenterFormation');
