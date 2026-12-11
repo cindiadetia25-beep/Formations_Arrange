@@ -1,5 +1,5 @@
 // ============================================================================
-// BAGIAN 1: KONFIGURASI API GOOGLE APPS SCRIPT & STATE GLOBAL
+// BAGIAN 1: KONFIGURASI API & STATE GLOBAL
 // ============================================================================
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbypOugpXmLsnd_Q4dYber4O6V_xDt4JrDeCaiA-RgrirMCDtHpaJNxewlAfiMA6MhACiA/exec";
 
@@ -7,15 +7,14 @@ if (typeof Konva !== 'undefined') {
   Konva.pixelRatio = 1.5;
 }
 
-let competitionMode = 'LKBB'; // 'LKBB' (Kotak Danton) | 'RUKIBRA' (Tiang Bendera)
+let competitionMode = 'LKBB';
 let fieldMetersL = 22;
 let fieldMetersW = 15;
 let fieldW = 360;
 let fieldH = 210;
 const DANTON_AREA_H = 28;
-let fieldSurfaceColor = '#9ca3af'; // Default warna lapang basket coran polos
+let fieldSurfaceColor = '#9ca3af';
 
-// Penyimpanan terpisah untuk 2 Slide Mode (LKBB & RUKIBRA)
 let modeStore = {
   LKBB: { scenes: [], currentSceneIdx: 0 },
   RUKIBRA: { scenes: [], currentSceneIdx: 0 }
@@ -29,14 +28,14 @@ let isBlockSelectMode = false;
 let savedFormations = [];
 let isPlaying = false;
 
-let pointShape = 'circle'; // 'circle' | 'person'
+let pointShape = 'circle';
 let is5DMode = false;
-let zoom2DScale = 1;
+let appZoomScale = 1; // Zoom tampilan layar menyeluruh
 
 let undoStack = [];
 let redoStack = [];
 
-// State Audio, Rekam Suara & Perintah Suara PERPANG TNI No. 57 & 58 Tahun 2018
+// Audio & Perintah Suara
 let audioElement = null;
 let audioCtx = null;
 let audioSourceNode = null;
@@ -46,14 +45,14 @@ let voiceChunks = [];
 let isRecordingVoice = false;
 let speechRecognition = null;
 
-// State Sikap & Gerakan PERPANG No. 57 & 58 Tahun 2018
+// Postur PERPANG 57 & 58
 let perpangPosture = 'siap';
 let marchModeType = 'biasa';
 let isMarchingContinuous = false;
 let marchingInterval = null;
 let hitungStartTime = 0;
 
-// State Simulasi 5D Manusia AI Realistis & Ringan
+// Simulasi 5D
 let threeScene = null;
 let threeCamera = null;
 let threeRenderer = null;
@@ -69,7 +68,7 @@ let camElevation = 0.92;
 let camDistance = 24;
 
 // ============================================================================
-// BAGIAN 2: INISIALISASI KANVAS 2D KONVA (LAPANG + KOTAK D / TIANG BENDERA)
+// BAGIAN 2: KANVAS 2D KONVA & HELPER KONTRAS WARNA TULISAN
 // ============================================================================
 const stage = new Konva.Stage({
   container: 'canvas-container',
@@ -96,8 +95,54 @@ const selectionRect = new Konva.Rect({
 });
 uiLayer.add(selectionRect);
 
+// Hitung kontras warna otomatis agar tulisan/angka titik 2D selalu terbaca jelas
+function getContrastTextColors(hexColor) {
+  let hex = (hexColor || '#2563eb').replace('#', '');
+  if (hex.length === 3) {
+    hex = hex.split('').map(c => c + c).join('');
+  }
+  const r = parseInt(hex.substr(0, 2), 16) || 0;
+  const g = parseInt(hex.substr(2, 2), 16) || 0;
+  const b = parseInt(hex.substr(4, 2), 16) || 0;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+  return luminance > 0.58
+    ? { fill: '#0f172a', stroke: '#ffffff' } // Background terang -> Teks hitam pekat
+    : { fill: '#ffffff', stroke: '#0f172a' }; // Background gelap -> Teks putih cerah
+}
+
 // ============================================================================
-// BAGIAN 3: CUSTOM POP-UP MODAL (NOTIFIKASI, KONFIRMASI & INPUT NAMA)
+// BAGIAN 3: ZOOM LAYAR MENYELURUH (TIDAK MENUTUPI TAMPILAN LAIN)
+// ============================================================================
+function applyGlobalZoom(newScale) {
+  appZoomScale = Math.max(0.75, Math.min(1.45, Math.round(newScale * 100) / 100));
+  const viewportEl = document.getElementById('appViewport');
+  const badgeEl = document.getElementById('zoomLevelText');
+
+  if (viewportEl) {
+    viewportEl.style.transform = `scale(${appZoomScale})`;
+    viewportEl.style.width = `${100 / appZoomScale}%`;
+    viewportEl.style.minHeight = `${100 / appZoomScale}dvh`;
+  }
+  if (badgeEl) {
+    badgeEl.innerText = `${Math.round(appZoomScale * 100)}%`;
+  }
+}
+
+document.getElementById('btnZoomIn').addEventListener('click', () => {
+  applyGlobalZoom(appZoomScale + 0.1);
+});
+
+document.getElementById('btnZoomOut').addEventListener('click', () => {
+  applyGlobalZoom(appZoomScale - 0.1);
+});
+
+document.getElementById('zoomLevelText').addEventListener('click', () => {
+  applyGlobalZoom(1);
+});
+
+// ============================================================================
+// BAGIAN 4: CUSTOM POP-UP MODAL
 // ============================================================================
 function showPopup(title, message, options = {}) {
   return new Promise((resolve) => {
@@ -125,11 +170,7 @@ function showPopup(title, message, options = {}) {
       overlay.classList.add('hidden');
       btnOk.onclick = null;
       btnCancel.onclick = null;
-      if (options.isPrompt) {
-        resolve(confirmed ? inputEl.value.trim() : null);
-      } else {
-        resolve(confirmed);
-      }
+      resolve(options.isPrompt ? (confirmed ? inputEl.value.trim() : null) : confirmed);
     };
 
     btnOk.onclick = () => cleanup(true);
@@ -138,7 +179,7 @@ function showPopup(title, message, options = {}) {
 }
 
 // ============================================================================
-// BAGIAN 4: SISTEM RIWAYAT UNDO & REDO + PERPINDAHAN SLIDE LKBB / RUKIBRA
+// BAGIAN 5: UNDO, REDO & PERPINDAHAN MODE LKBB / RUKIBRA
 // ============================================================================
 function saveHistoryState() {
   undoStack.push(JSON.stringify({ competitionMode, fieldSurfaceColor, scenes, currentSceneIdx }));
@@ -194,31 +235,31 @@ function switchCompetitionMode(newMode) {
 
   if (!modeStore[newMode].scenes || modeStore[newMode].scenes.length === 0) {
     modeStore[newMode] = {
-      scenes: [{ name: "Hitungan 1", members: createDefaultFormation(newMode) }],
+      scenes: [{ name: "Hitungan 1", note: "", members: createDefaultFormation(newMode) }],
       currentSceneIdx: 0
     };
   }
 
   scenes = modeStore[newMode].scenes;
-  currentSceneIdx = modeStore[newMode].currentSceneIdx;
+  currentSceneIdx = modeStore[newMode].currentSceneIdx || 0;
   setSelectedMembers([]);
   updateFieldLabel();
   drawFieldGrid();
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   triggerAutoSave();
-  setStatus(newMode === 'LKBB' ? "Slide 1: LKBB (Danton)" : "Slide 2: RUKIBRA (Tiang Bendera)");
+  setStatus(newMode === 'LKBB' ? "Mode LKBB (Danton)" : "Mode RUKIBRA (Tiang Bendera)");
 }
 
 document.getElementById('btnModeLKBB').addEventListener('click', () => switchCompetitionMode('LKBB'));
 document.getElementById('btnModeRukibra').addEventListener('click', () => switchCompetitionMode('RUKIBRA'));
 
 // ============================================================================
-// BAGIAN 5: UKURAN LAPANG LANDSCAPE, WARNA LAPANGAN, KOTAK D / TIANG BENDERA
+// BAGIAN 6: UKURAN & GAMBAR LAPANGAN 2D
 // ============================================================================
 function getMemberRadius() {
   const meterPx = Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW);
-  return Math.max(5, Math.min(10, Math.round(meterPx * 0.36)));
+  return Math.max(6, Math.min(11, Math.round(meterPx * 0.38)));
 }
 
 function getSpecialZoneRect() {
@@ -241,8 +282,8 @@ function calculateCanvasDimensions() {
   const winW = window.innerWidth || 360;
   const winH = window.innerHeight || 640;
 
-  const maxW = Math.max(260, Math.min(winW - 24, 640));
-  const maxH = Math.max(150, Math.min(winH - 410, 310));
+  const maxW = Math.max(260, Math.min(winW - 24, 620));
+  const maxH = Math.max(145, Math.min(winH - 445, 290));
   const ratio = fieldMetersL / fieldMetersW;
 
   if (maxW / maxH > ratio) {
@@ -258,9 +299,7 @@ function calculateCanvasDimensions() {
   updateFieldLabel();
   drawFieldGrid();
 
-  if (is5DMode) {
-    resize5DView();
-  }
+  if (is5DMode) resize5DView();
 }
 
 function drawFieldGrid() {
@@ -271,18 +310,11 @@ function drawFieldGrid() {
   const zBox = getSpecialZoneRect();
 
   bgLayer.add(new Konva.Rect({
-    x: 0,
-    y: 0,
-    width: fieldW,
-    height: fieldH,
-    fill: fieldSurfaceColor
+    x: 0, y: 0, width: fieldW, height: fieldH, fill: fieldSurfaceColor
   }));
 
   bgLayer.add(new Konva.Rect({
-    x: zBox.x,
-    y: zBox.y,
-    width: zBox.width,
-    height: zBox.height,
+    x: zBox.x, y: zBox.y, width: zBox.width, height: zBox.height,
     fill: competitionMode === 'LKBB' ? fieldSurfaceColor : '#475569'
   }));
   bgLayer.draw();
@@ -309,70 +341,31 @@ function drawFieldGrid() {
   }
 
   gridLayer.add(new Konva.Circle({
-    x: fieldW / 2,
-    y: fieldH / 2,
-    radius: 3.5,
-    fill: '#facc15',
-    perfectDrawEnabled: false
+    x: fieldW / 2, y: fieldH / 2, radius: 3.5, fill: '#facc15', perfectDrawEnabled: false
   }));
 
   gridLayer.add(new Konva.Rect({
-    x: 1,
-    y: 1,
-    width: fieldW - 2,
-    height: fieldH - 2,
-    stroke: '#ffffff',
-    strokeWidth: 2,
-    perfectDrawEnabled: false
+    x: 1, y: 1, width: fieldW - 2, height: fieldH - 2,
+    stroke: '#ffffff', strokeWidth: 2, perfectDrawEnabled: false
   }));
 
   gridLayer.add(new Konva.Rect({
-    x: zBox.x,
-    y: zBox.y,
-    width: zBox.width,
-    height: zBox.height,
-    stroke: '#ffffff',
-    strokeWidth: 2,
-    perfectDrawEnabled: false
+    x: zBox.x, y: zBox.y, width: zBox.width, height: zBox.height,
+    stroke: '#ffffff', strokeWidth: 2, perfectDrawEnabled: false
   }));
 
   if (competitionMode === 'LKBB') {
     gridLayer.add(new Konva.Text({
-      x: zBox.x,
-      y: zBox.y + 7,
-      width: zBox.width,
-      align: 'center',
-      text: 'D',
-      fontSize: 11,
-      fontStyle: 'bold',
-      fill: 'rgba(220, 38, 38, 0.7)',
-      perfectDrawEnabled: false
+      x: zBox.x, y: zBox.y + 7, width: zBox.width,
+      align: 'center', text: 'D', fontSize: 11, fontStyle: 'bold',
+      fill: 'rgba(220, 38, 38, 0.75)', perfectDrawEnabled: false
     }));
   } else {
     const cx = zBox.x + zBox.width / 2;
     const cy = zBox.y + zBox.height / 2;
-    gridLayer.add(new Konva.Circle({
-      x: cx,
-      y: cy,
-      radius: 4,
-      fill: '#e2e8f0',
-      stroke: '#0f172a',
-      strokeWidth: 1
-    }));
-    gridLayer.add(new Konva.Rect({
-      x: cx + 2,
-      y: cy - 6,
-      width: 10,
-      height: 3.5,
-      fill: '#ef4444'
-    }));
-    gridLayer.add(new Konva.Rect({
-      x: cx + 2,
-      y: cy - 2.5,
-      width: 10,
-      height: 3.5,
-      fill: '#ffffff'
-    }));
+    gridLayer.add(new Konva.Circle({ x: cx, y: cy, radius: 4, fill: '#e2e8f0', stroke: '#0f172a', strokeWidth: 1 }));
+    gridLayer.add(new Konva.Rect({ x: cx + 2, y: cy - 6, width: 10, height: 3.5, fill: '#ef4444' }));
+    gridLayer.add(new Konva.Rect({ x: cx + 2, y: cy - 2.5, width: 10, height: 3.5, fill: '#ffffff' }));
   }
 
   gridLayer.cache();
@@ -395,7 +388,6 @@ document.getElementById('btnApplyField').addEventListener('click', () => {
   setStatus(`Lapang: ${l}m x ${w}m`);
 });
 
-// Modal Pengaturan Warna Lapangan
 document.getElementById('btnFieldColor').addEventListener('click', () => {
   document.getElementById('colorFieldInput').value = fieldSurfaceColor;
   document.getElementById('fieldColorModal').classList.remove('hidden');
@@ -423,7 +415,7 @@ document.getElementById('btnApplyFieldColor').addEventListener('click', () => {
 });
 
 // ============================================================================
-// BAGIAN 6: MANAJEMEN PASUKAN 2D, BLOK OTOMATIS, ARAH, MAJU, MUNDUR & HALUAN
+// BAGIAN 7: PASUKAN 2D, INSPECTOR NAMA & CATATAN PER TITIK/ORANG
 // ============================================================================
 function getDefaultUniform(isDanton) {
   return isDanton
@@ -432,15 +424,12 @@ function getDefaultUniform(isDanton) {
 }
 
 function normalizeMemberUniform(m) {
-  if (!m.uniform) {
-    m.uniform = getDefaultUniform(m.id === 'D');
-  }
+  if (!m.uniform) m.uniform = getDefaultUniform(m.id === 'D');
   return m.uniform;
 }
 
 document.getElementById('btnToggleShape').addEventListener('click', () => {
   pointShape = pointShape === 'circle' ? 'person' : 'circle';
-  document.getElementById('btnToggleShape').innerText = pointShape === 'circle' ? '👤' : '⚪';
   rebuildCanvas();
   setStatus(pointShape === 'person' ? "Bentuk: Orang" : "Bentuk: Lingkaran");
 });
@@ -450,7 +439,7 @@ if (btnSelectBoxEl) {
   btnSelectBoxEl.addEventListener('click', () => {
     isBlockSelectMode = !isBlockSelectMode;
     btnSelectBoxEl.classList.toggle('active-mode', isBlockSelectMode);
-    setStatus(isBlockSelectMode ? "Mode Kotak Blok 5D Aktif" : "Mode Geser / Klik Blok");
+    setStatus(isBlockSelectMode ? "Mode Kotak Blok Aktif" : "Mode Normal");
   });
 }
 
@@ -464,9 +453,7 @@ function getTargetPointCoords() {
 }
 
 function getFacingToTargetAngle(memberX, memberY, targetX, targetY) {
-  const dx = targetX - memberX;
-  const dz = targetY - memberY;
-  return Math.atan2(dx, dz);
+  return Math.atan2(targetX - memberX, targetY - memberY);
 }
 
 function facingTo2DDegrees(facingRad) {
@@ -477,8 +464,8 @@ function createDefaultFormation(mode = competitionMode) {
   const members = [];
   const stepX = fieldW / fieldMetersL;
   const stepY = fieldH / fieldMetersW;
-  const gapX = Math.max(14, stepX * 1.15);
-  const gapY = Math.max(14, stepY * 1.15);
+  const gapX = Math.max(15, stepX * 1.15);
+  const gapY = Math.max(15, stepY * 1.15);
 
   const centerX = Math.round(fieldW / 2);
   const centerY = Math.round(fieldH / 2);
@@ -490,6 +477,7 @@ function createDefaultFormation(mode = competitionMode) {
     members.push({
       id: 'D',
       label: 'D',
+      note: '',
       color: '#ef4444',
       uniform: getDefaultUniform(true),
       x: targetX,
@@ -508,6 +496,7 @@ function createDefaultFormation(mode = competitionMode) {
       members.push({
         id: 'P' + num,
         label: String(num),
+        note: '',
         color: '#2563eb',
         uniform: getDefaultUniform(false),
         x: mx,
@@ -520,6 +509,73 @@ function createDefaultFormation(mode = competitionMode) {
   return members;
 }
 
+// Perbarui kartu sorot nama & catatan saat 1 titik dipilih di 2D maupun 5D
+function updateMemberInspectorUI() {
+  const inspector = document.getElementById('memberInspector');
+  if (!inspector) return;
+
+  if (selectedMemberIds.length === 1 && scenes[currentSceneIdx]) {
+    const m = scenes[currentSceneIdx].members.find(item => item.id === selectedMemberIds[0]);
+    if (m) {
+      inspector.classList.remove('hidden');
+      document.getElementById('inspectorIdBadge').innerText = m.id === 'D' ? 'DANTON' : m.label;
+      document.getElementById('inspectorNameInput').value = m.label;
+      document.getElementById('inspectorNotePrefix').innerText = `${m.label} :`;
+      document.getElementById('inspectorNoteInput').value = m.note || '';
+
+      if (m.note && m.note.trim() !== '') {
+        setStatus(`${m.label} : ${m.note}`);
+      } else {
+        setStatus(`Sorot: ${m.label}`);
+      }
+      return;
+    }
+  }
+  inspector.classList.add('hidden');
+}
+
+function saveInspectorChanges() {
+  if (selectedMemberIds.length !== 1 || !scenes[currentSceneIdx]) return;
+  const targetId = selectedMemberIds[0];
+  const newName = document.getElementById('inspectorNameInput').value.trim();
+  const newNote = document.getElementById('inspectorNoteInput').value.trim();
+
+  if (!newName) return;
+
+  saveHistoryState();
+  // Nama berlaku di semua hitungan, sedangkan catatan spesifik per hitungan aktif
+  scenes.forEach(sc => {
+    const item = sc.members.find(m => m.id === targetId);
+    if (item) item.label = newName;
+  });
+
+  const activeMember = scenes[currentSceneIdx].members.find(m => m.id === targetId);
+  if (activeMember) {
+    activeMember.note = newNote;
+  }
+
+  document.getElementById('inspectorIdBadge').innerText = targetId === 'D' ? 'DANTON' : newName;
+  document.getElementById('inspectorNotePrefix').innerText = `${newName} :`;
+
+  rebuildCanvas();
+  if (is5DMode) update5DSelectionHighlight();
+  triggerAutoSave();
+  setStatus(newNote ? `${newName} : ${newNote}` : `Nama disimpan: ${newName}`);
+}
+
+document.getElementById('btnSaveInspector').addEventListener('click', saveInspectorChanges);
+document.getElementById('inspectorNameInput').addEventListener('change', saveInspectorChanges);
+document.getElementById('inspectorNoteInput').addEventListener('change', saveInspectorChanges);
+
+// Bilah Catatan Arah Jalan Formasi (per hitungan)
+const sceneNoteInputEl = document.getElementById('sceneNoteInput');
+sceneNoteInputEl.addEventListener('input', () => {
+  if (scenes[currentSceneIdx]) {
+    scenes[currentSceneIdx].note = sceneNoteInputEl.value;
+    triggerAutoSave();
+  }
+});
+
 function setSelectedMembers(ids) {
   selectedMemberIds = ids;
   document.getElementById('btnDeleteSelected').disabled = ids.length === 0;
@@ -528,12 +584,18 @@ function setSelectedMembers(ids) {
   Object.keys(memberNodes).forEach(key => {
     const isSel = ids.includes(key);
     const mainShape = memberNodes[key].findOne('.mainBody');
+    const tagBg = memberNodes[key].findOne('.hoverTag');
     if (mainShape) {
       mainShape.stroke(isSel ? '#facc15' : '#ffffff');
-      mainShape.strokeWidth(isSel ? 2.4 : 1.5);
+      mainShape.strokeWidth(isSel ? 2.5 : 1.5);
+    }
+    if (tagBg) {
+      tagBg.visible(isSel && ids.length === 1);
     }
   });
   troopLayer.batchDraw();
+
+  updateMemberInspectorUI();
 
   if (is5DMode) {
     update5DSelectionHighlight();
@@ -551,45 +613,7 @@ function toggleMemberSelection(id) {
   }
 }
 
-// Zoom In / Zoom Out Alami dengan Cubit 2 Jari (HP) & Scroll Mouse (PC) pada 2D
-const canvas2DContainer = document.getElementById('canvas-container');
-let pinchStartDist2D = null;
-let pinchStartScale2D = 1;
-
-canvas2DContainer.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  const delta = e.deltaY > 0 ? -0.1 : 0.1;
-  zoom2DScale = Math.max(0.65, Math.min(2.4, zoom2DScale + delta));
-  canvas2DContainer.style.transform = `scale(${zoom2DScale})`;
-}, { passive: false });
-
-canvas2DContainer.addEventListener('touchstart', (e) => {
-  if (e.touches.length === 2) {
-    pinchStartDist2D = Math.hypot(
-      e.touches[0].clientX - e.touches[1].clientX,
-      e.touches[0].clientY - e.touches[1].clientY
-    );
-    pinchStartScale2D = zoom2DScale;
-  }
-}, { passive: true });
-
-canvas2DContainer.addEventListener('touchmove', (e) => {
-  if (e.touches.length === 2 && pinchStartDist2D) {
-    e.preventDefault();
-    const curDist = Math.hypot(
-      e.touches[0].clientX - e.touches[1].clientX,
-      e.touches[0].clientY - e.touches[1].clientY
-    );
-    zoom2DScale = Math.max(0.65, Math.min(2.4, pinchStartScale2D * (curDist / pinchStartDist2D)));
-    canvas2DContainer.style.transform = `scale(${zoom2DScale})`;
-  }
-}, { passive: false });
-
-canvas2DContainer.addEventListener('touchend', () => {
-  pinchStartDist2D = null;
-});
-
-// Drag-Select Kotak Blok Langsung di Area Kosong Kanvas 2D
+// Drag-Select Kotak Blok di Area Kosong Kanvas 2D
 let selStartX = 0;
 let selStartY = 0;
 let isSelectingRect = false;
@@ -605,11 +629,7 @@ stage.on('pointerdown', (e) => {
     selStartX = pos.x;
     selStartY = pos.y;
     selectionRect.setAttrs({
-      x: selStartX,
-      y: selStartY,
-      width: 0,
-      height: 0,
-      visible: true
+      x: selStartX, y: selStartY, width: 0, height: 0, visible: true
     });
     uiLayer.batchDraw();
   }
@@ -647,20 +667,13 @@ stage.on('pointerup', () => {
 
   const matched = [];
   scenes[currentSceneIdx].members.forEach(m => {
-    if (
-      m.x >= box.x &&
-      m.x <= box.x + box.width &&
-      m.y >= box.y &&
-      m.y <= box.y + box.height
-    ) {
+    if (m.x >= box.x && m.x <= box.x + box.width && m.y >= box.y && m.y <= box.y + box.height) {
       matched.push(m.id);
     }
   });
 
   setSelectedMembers(matched);
-  if (matched.length > 0) {
-    setStatus(`${matched.length} titik terblok`);
-  }
+  if (matched.length > 0) setStatus(`${matched.length} titik terblok`);
 });
 
 function rebuildCanvas() {
@@ -675,6 +688,7 @@ function rebuildCanvas() {
 function buildMemberNode(m, r) {
   const uni = normalizeMemberUniform(m);
   const fillCol = m.id === 'D' ? uni.top : (uni.top !== '#f8fafc' ? uni.top : m.color);
+  const textColors = getContrastTextColors(fillCol);
   const rotDeg = facingTo2DDegrees(m.facing !== undefined ? m.facing : 0);
 
   const group = new Konva.Group({
@@ -696,11 +710,7 @@ function buildMemberNode(m, r) {
     perfectDrawEnabled: false
   }));
   dirPointer.add(new Konva.Circle({
-    x: 0,
-    y: r + 5,
-    radius: 2,
-    fill: '#facc15',
-    perfectDrawEnabled: false
+    x: 0, y: r + 5, radius: 2, fill: '#facc15', perfectDrawEnabled: false
   }));
   group.add(dirPointer);
 
@@ -729,12 +739,14 @@ function buildMemberNode(m, r) {
       name: 'labelText',
       text: m.label,
       y: r * 0.85,
-      fontSize: Math.max(6, Math.round(r * 0.7)),
+      fontSize: Math.max(7, Math.round(r * 0.78)),
       fontStyle: 'bold',
       fill: '#ffffff',
-      width: 60,
+      stroke: '#0f172a',
+      strokeWidth: 0.45,
+      width: 64,
       align: 'center',
-      offsetX: 30,
+      offsetX: 32,
       listening: false,
       perfectDrawEnabled: false
     });
@@ -753,21 +765,21 @@ function buildMemberNode(m, r) {
     });
 
     const fontSize = m.label.length > 2
-      ? Math.max(5, Math.round(r * 0.55))
-      : Math.max(6, Math.round(r * 0.68));
+      ? Math.max(6, Math.round(r * 0.62))
+      : Math.max(7, Math.round(r * 0.78));
 
     const text = new Konva.Text({
       name: 'labelText',
       text: m.label,
       fontSize: fontSize,
       fontStyle: 'bold',
-      fill: '#ffffff',
-      stroke: '#0f172a',
-      strokeWidth: 0.3,
-      width: r * 2.2,
+      fill: textColors.fill,
+      stroke: textColors.stroke,
+      strokeWidth: 0.4,
+      width: r * 2.4,
       align: 'center',
-      offsetX: r * 1.1,
-      offsetY: fontSize * 0.48,
+      offsetX: r * 1.2,
+      offsetY: fontSize * 0.5,
       listening: false,
       perfectDrawEnabled: false
     });
@@ -776,12 +788,38 @@ function buildMemberNode(m, r) {
     group.add(text);
   }
 
+  // Label sorot melayang di atas titik 2D saat dipilih
+  const hoverLabel = new Konva.Label({
+    name: 'hoverTag',
+    y: -r - 4,
+    visible: selectedMemberIds.includes(m.id) && selectedMemberIds.length === 1,
+    listening: false
+  });
+  hoverLabel.add(new Konva.Tag({
+    fill: '#0f172a',
+    stroke: '#facc15',
+    strokeWidth: 1,
+    cornerRadius: 4,
+    pointerDirection: 'down',
+    pointerWidth: 6,
+    pointerHeight: 4
+  }));
+  hoverLabel.add(new Konva.Text({
+    name: 'hoverTagText',
+    text: m.note ? `${m.label} : ${m.note}` : m.label,
+    fontSize: 9,
+    fontStyle: 'bold',
+    padding: 3,
+    fill: '#facc15'
+  }));
+  group.add(hoverLabel);
+
   let wasDragged = false;
   group.on('pointerdown', (e) => {
     e.cancelBubble = true;
     wasDragged = false;
     if (!selectedMemberIds.includes(m.id)) {
-      toggleMemberSelection(m.id);
+      setSelectedMembers([m.id]); // Klik 1 titik langsung menyorot titik tersebut
       group.setAttr('alreadySelectedOnDown', false);
     } else {
       group.setAttr('alreadySelectedOnDown', true);
@@ -851,6 +889,11 @@ function renderScene(sceneIndex, animate = true) {
   const sceneData = scenes[sceneIndex];
   if (!sceneData) return;
 
+  // Sinkronkan isi bilah catatan formasi
+  if (sceneNoteInputEl) {
+    sceneNoteInputEl.value = sceneData.note || '';
+  }
+
   const r = getMemberRadius();
   const currentIds = sceneData.members.map(m => m.id);
   Object.keys(memberNodes).forEach(id => {
@@ -869,6 +912,9 @@ function renderScene(sceneIndex, animate = true) {
       const lbl = memberNodes[m.id].findOne('.labelText');
       if (lbl) lbl.text(m.label);
 
+      const hoverText = memberNodes[m.id].findOne('.hoverTagText');
+      if (hoverText) hoverText.text(m.note ? `${m.label} : ${m.note}` : m.label);
+
       const ptr = memberNodes[m.id].findOne('.dirPointer');
       if (ptr) ptr.rotation(facingTo2DDegrees(m.facing !== undefined ? m.facing : 0));
 
@@ -882,6 +928,7 @@ function renderScene(sceneIndex, animate = true) {
 
   troopLayer.draw();
   renderTimelineUI();
+  updateMemberInspectorUI();
 
   if (is5DMode) {
     sync5DPositions(animate);
@@ -889,7 +936,7 @@ function renderScene(sceneIndex, animate = true) {
 }
 
 // ============================================================================
-// KONTROL ARAH, PERPINDAHAN LANGKAH, BELOK, HALUAN & MELINTANG (PERPANG 57/58)
+// KONTROL ARAH, PERPINDAHAN LANGKAH & HALUAN
 // ============================================================================
 function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = null) {
   const sceneData = scenes[currentSceneIdx];
@@ -905,95 +952,47 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
   const stepPx = Math.max(12, Math.round(Math.min(fieldW / fieldMetersL, fieldH / fieldMetersW))) * stepMultiplier;
 
   if (dirMode === 'atas') {
-    targets.forEach(m => {
-      m.facing = Math.PI;
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Atas (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = Math.PI; m.customFacing = true; });
   } else if (dirMode === 'bawah') {
-    targets.forEach(m => {
-      m.facing = 0;
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Bawah (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = 0; m.customFacing = true; });
   } else if (dirMode === 'kiri') {
-    targets.forEach(m => {
-      m.facing = -Math.PI / 2;
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Kiri (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = -Math.PI / 2; m.customFacing = true; });
   } else if (dirMode === 'kanan') {
-    targets.forEach(m => {
-      m.facing = Math.PI / 2;
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Kanan (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = Math.PI / 2; m.customFacing = true; });
   } else if (dirMode === 'balik_kanan') {
-    targets.forEach(m => {
-      m.facing = (m.facing || 0) + Math.PI;
-      m.customFacing = true;
-    });
-    setStatus(`Balik Kanan Grak (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = (m.facing || 0) + Math.PI; m.customFacing = true; });
   } else if (dirMode === 'hadapkiri_relatif') {
-    targets.forEach(m => {
-      m.facing = (m.facing || 0) + (Math.PI / 2);
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Kiri Grak (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = (m.facing || 0) + (Math.PI / 2); m.customFacing = true; });
   } else if (dirMode === 'hadapkanan_relatif') {
-    targets.forEach(m => {
-      m.facing = (m.facing || 0) - (Math.PI / 2);
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Kanan Grak (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = (m.facing || 0) - (Math.PI / 2); m.customFacing = true; });
   } else if (dirMode === 'serong_kiri') {
-    targets.forEach(m => {
-      m.facing = (m.facing || 0) + (Math.PI / 4);
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Serong Kiri Grak (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = (m.facing || 0) + (Math.PI / 4); m.customFacing = true; });
   } else if (dirMode === 'serong_kanan') {
-    targets.forEach(m => {
-      m.facing = (m.facing || 0) - (Math.PI / 4);
-      m.customFacing = true;
-    });
-    setStatus(`Hadap Serong Kanan Grak (${targets.length} titik)`);
+    targets.forEach(m => { m.facing = (m.facing || 0) - (Math.PI / 4); m.customFacing = true; });
   } else if (dirMode === 'maju') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      const dx = Math.sin(ang) * stepPx;
-      const dy = Math.cos(ang) * stepPx;
-      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
-      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + Math.sin(ang) * stepPx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + Math.cos(ang) * stepPx)));
     });
-    setStatus(`Maju ${stepMultiplier} langkah (${targets.length} titik)`);
   } else if (dirMode === 'mundur') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      const dx = Math.sin(ang) * stepPx;
-      const dy = Math.cos(ang) * stepPx;
-      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x - dx)));
-      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y - dy)));
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x - Math.sin(ang) * stepPx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y - Math.cos(ang) * stepPx)));
     });
-    setStatus(`Mundur ${stepMultiplier} langkah (${targets.length} titik)`);
   } else if (dirMode === 'geser_kanan') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      const dx = -Math.cos(ang) * stepPx;
-      const dy = Math.sin(ang) * stepPx;
-      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
-      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x - Math.cos(ang) * stepPx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + Math.sin(ang) * stepPx)));
     });
-    setStatus(`Langkah ke Kanan ${stepMultiplier} langkah`);
   } else if (dirMode === 'geser_kiri') {
     targets.forEach(m => {
       const ang = m.facing !== undefined ? m.facing : 0;
-      const dx = Math.cos(ang) * stepPx;
-      const dy = -Math.sin(ang) * stepPx;
-      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + dx)));
-      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y + dy)));
+      m.x = Math.max(4, Math.min(fieldW - 4, Math.round(m.x + Math.cos(ang) * stepPx)));
+      m.y = Math.max(4, Math.min(fieldH + DANTON_AREA_H - 4, Math.round(m.y - Math.sin(ang) * stepPx)));
     });
-    setStatus(`Langkah ke Kiri ${stepMultiplier} langkah`);
   } else if (dirMode === 'haluan_kiri' || dirMode === 'haluan_kanan') {
     const isLeft = dirMode === 'haluan_kiri';
     const rot2D = isLeft ? -(Math.PI / 4) : (Math.PI / 4);
@@ -1008,10 +1007,7 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
 
       targets.forEach(m => {
         const score = (m.x * rightVecX) + (m.y * rightVecY);
-        if (isLeft && score < bestScore) {
-          bestScore = score;
-          pivot = m;
-        } else if (!isLeft && score > bestScore) {
+        if ((isLeft && score < bestScore) || (!isLeft && score > bestScore)) {
           bestScore = score;
           pivot = m;
         }
@@ -1032,7 +1028,6 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
       targets[0].facing = (targets[0].facing || 0) - rot2D;
       targets[0].customFacing = true;
     }
-    setStatus(`${isLeft ? 'Haluan Kiri' : 'Haluan Kanan'} (${targets.length} titik)`);
   }
 
   targets.forEach(m => {
@@ -1058,7 +1053,7 @@ document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
   });
 });
 
-// Modal Pengaturan Warna Seragam
+// Modal Seragam
 document.getElementById('btnUniformColor').addEventListener('click', () => {
   const sceneData = scenes[currentSceneIdx];
   const sampleMember = selectedMemberIds.length > 0
@@ -1120,6 +1115,7 @@ document.getElementById('btnAddMember').addEventListener('click', () => {
   const newMember = {
     id: 'P' + Date.now(),
     label: String(nextNum),
+    note: '',
     color: '#2563eb',
     uniform: getDefaultUniform(false),
     x: mx,
@@ -1133,29 +1129,13 @@ document.getElementById('btnAddMember').addEventListener('click', () => {
   setStatus(`+ Titik ${nextNum}`);
 });
 
-document.getElementById('btnRenameMember').addEventListener('click', async () => {
+document.getElementById('btnRenameMember').addEventListener('click', () => {
   if (selectedMemberIds.length !== 1) return;
-  const targetId = selectedMemberIds[0];
-  const currentMember = scenes[currentSceneIdx].members.find(m => m.id === targetId);
-  if (!currentMember) return;
-
-  const newName = await showPopup(
-    "Nama Titik Pasukan",
-    "Masukkan nomor atau nama panggilan (maks. 12 huruf):",
-    { isPrompt: true, defaultValue: currentMember.label }
-  );
-
-  if (newName === null || newName === "") return;
-
-  saveHistoryState();
-  scenes.forEach(sc => {
-    const item = sc.members.find(m => m.id === targetId);
-    if (item) item.label = newName;
-  });
-
-  rebuildCanvas();
-  triggerAutoSave();
-  setStatus(`Nama diubah: ${newName}`);
+  const nameInput = document.getElementById('inspectorNameInput');
+  if (nameInput) {
+    nameInput.focus();
+    nameInput.select();
+  }
 });
 
 document.getElementById('btnDeleteSelected').addEventListener('click', async () => {
@@ -1180,7 +1160,7 @@ document.getElementById('btnClearAll').addEventListener('click', async () => {
   if (!ok) return;
 
   saveHistoryState();
-  scenes = [{ name: "Hitungan 1", members: [] }];
+  scenes = [{ name: "Hitungan 1", note: "", members: [] }];
   modeStore[competitionMode].scenes = scenes;
   currentSceneIdx = 0;
   setSelectedMembers([]);
@@ -1195,7 +1175,7 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
   if (!ok) return;
 
   saveHistoryState();
-  scenes = [{ name: "Hitungan 1", members: createDefaultFormation(competitionMode) }];
+  scenes = [{ name: "Hitungan 1", note: "", members: createDefaultFormation(competitionMode) }];
   modeStore[competitionMode].scenes = scenes;
   currentSceneIdx = 0;
   setSelectedMembers([]);
@@ -1206,7 +1186,7 @@ document.getElementById('btnResetPos').addEventListener('click', async () => {
 });
 
 // ============================================================================
-// BAGIAN 7: MODE SIMULASI 5D KARAKTER MANUSIA AI REALISTIS & LAPANG BASKET
+// BAGIAN 8: MODE SIMULASI 5D + LABEL NAMA & CATATAN DI ATAS KEPALA ORANG
 // ============================================================================
 function triggerHaptic5D(ms = 16) {
   if (navigator.vibrate) {
@@ -1214,10 +1194,38 @@ function triggerHaptic5D(ms = 16) {
   }
 }
 
+function create5DNameplateSprite(textStr) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(16, 20, 480, 88, 22);
+  ctx.fill();
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.fillStyle = '#facc15';
+  ctx.font = 'bold 34px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const displayStr = textStr.length > 26 ? textStr.slice(0, 25) + '…' : textStr;
+  ctx.fillText(displayStr, 256, 65);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.4, 0.6, 1);
+  sprite.position.set(0, 2.08, 0);
+  return sprite;
+}
+
 function createCourtSurfaceTexture() {
-  if (threeCourtTexture && threeCourtColorCached === fieldSurfaceColor) {
-    return threeCourtTexture;
-  }
+  if (threeCourtTexture && threeCourtColorCached === fieldSurfaceColor) return threeCourtTexture;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -1226,10 +1234,10 @@ function createCourtSurfaceTexture() {
   ctx.fillStyle = fieldSurfaceColor;
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 1000; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.07)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.06)';
     ctx.fillRect(x, y, 2, 2);
   }
 
@@ -1244,59 +1252,30 @@ function createCourtSurfaceTexture() {
 function createAIHumanFaceTexture() {
   if (threeFaceTexture) return threeFaceTexture;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 128;
+  c.height = 128;
   const ctx = c.getContext('2d');
 
-  const skinGrad = ctx.createRadialGradient(128, 118, 18, 128, 128, 125);
-  skinGrad.addColorStop(0, '#f3c69f');
-  skinGrad.addColorStop(0.7, '#e2a77b');
-  skinGrad.addColorStop(1, '#c9885b');
-  ctx.fillStyle = skinGrad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#e2a77b';
+  ctx.fillRect(0, 0, 128, 128);
 
   ctx.fillStyle = '#1e1b18';
-  ctx.beginPath();
-  ctx.roundRect(78, 92, 34, 6, 3);
-  ctx.roundRect(144, 92, 34, 6, 3);
-  ctx.fill();
+  ctx.fillRect(38, 46, 18, 4);
+  ctx.fillRect(72, 46, 18, 4);
 
-  [95, 161].forEach(cx => {
+  [47, 81].forEach(cx => {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(cx, 108, 12, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, 55, 6, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.fillStyle = '#271c19';
+    ctx.fillStyle = '#1e1b18';
     ctx.beginPath();
-    ctx.arc(cx, 108, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx - 1.8, 106.5, 1.6, 0, Math.PI * 2);
+    ctx.arc(cx, 55, 2.5, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  ctx.strokeStyle = 'rgba(138, 79, 46, 0.45)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(128, 106);
-  ctx.lineTo(125, 134);
-  ctx.quadraticCurveTo(128, 138, 133, 134);
-  ctx.stroke();
-
   ctx.fillStyle = '#b56554';
-  ctx.beginPath();
-  ctx.roundRect(108, 156, 40, 7, 3.5);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(92, 43, 34, 0.5)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(110, 159.5);
-  ctx.lineTo(146, 159.5);
-  ctx.stroke();
+  ctx.fillRect(54, 78, 20, 4);
 
   threeFaceTexture = new THREE.CanvasTexture(c);
   return threeFaceTexture;
@@ -1304,7 +1283,7 @@ function createAIHumanFaceTexture() {
 
 document.getElementById('btnToggle5D').addEventListener('click', () => {
   if (typeof THREE === 'undefined') {
-    showPopup("Info 5D", "Library visual 5D belum siap. Pastikan koneksi internet aktif saat pertama membuka aplikasi.");
+    showPopup("Info 5D", "Library visual 5D belum siap. Pastikan internet aktif saat pertama membuka aplikasi.");
     return;
   }
 
@@ -1318,15 +1297,15 @@ document.getElementById('btnToggle5D').addEventListener('click', () => {
     wrapper2D.classList.add('hidden');
     wrapper5D.classList.remove('hidden');
     camConsole.classList.remove('hidden');
-    btn.innerText = '🗺️ 2D';
+    btn.innerText = '2D';
     init5DScene();
-    triggerHaptic5D(22);
-    setStatus("Mode 5D Manusia AI Aktif");
+    triggerHaptic5D(20);
+    setStatus("Mode 5D Aktif");
   } else {
     wrapper5D.classList.add('hidden');
     camConsole.classList.add('hidden');
     wrapper2D.classList.remove('hidden');
-    btn.innerText = '✨ 5D';
+    btn.innerText = '5D';
     stop5DLoop();
     rebuildCanvas();
     setStatus("Mode 2D Aktif");
@@ -1348,22 +1327,11 @@ document.querySelectorAll('.cam-btn[data-view]').forEach(btn => {
     document.querySelectorAll('.cam-btn[data-view]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
-    if (view === 'lomba') {
-      camAzimuth = 0.28;
-      camElevation = 0.92;
-    } else if (view === 'juri') {
-      camAzimuth = Math.PI / 2;
-      camElevation = 0.85;
-    } else if (view === 'belakang') {
-      camAzimuth = -Math.PI / 2;
-      camElevation = 0.85;
-    } else if (view === 'danton') {
-      camAzimuth = 0;
-      camElevation = 0.85;
-    } else if (view === 'atas') {
-      camAzimuth = 0;
-      camElevation = 0.05;
-    }
+    if (view === 'lomba') { camAzimuth = 0.28; camElevation = 0.92; }
+    else if (view === 'juri') { camAzimuth = Math.PI / 2; camElevation = 0.85; }
+    else if (view === 'belakang') { camAzimuth = -Math.PI / 2; camElevation = 0.85; }
+    else if (view === 'danton') { camAzimuth = 0; camElevation = 0.85; }
+    else if (view === 'atas') { camAzimuth = 0; camElevation = 0.05; }
     updateCamera5DPosition();
   });
 });
@@ -1380,38 +1348,22 @@ function applyFacingDirection(mode) {
     if (mode === 'target' && m.id !== 'D') {
       m.facing = getFacingToTargetAngle(m.x, m.y, targetPt.x, targetPt.y);
       m.customFacing = false;
-    } else if (mode === 'dp') {
-      m.facing = Math.PI / 2;
-      m.customFacing = true;
-    } else if (mode === 'belakang') {
-      m.facing = -Math.PI / 2;
-      m.customFacing = true;
-    } else if (mode === 'kiri') {
-      m.facing = Math.PI;
-      m.customFacing = true;
-    } else if (mode === 'kanan') {
-      m.facing = 0;
-      m.customFacing = true;
-    } else if (mode === 'rotate45') {
-      m.facing = (m.facing || 0) - (Math.PI / 4);
-      m.customFacing = true;
-    }
+    } else if (mode === 'dp') { m.facing = Math.PI / 2; m.customFacing = true; }
+    else if (mode === 'belakang') { m.facing = -Math.PI / 2; m.customFacing = true; }
+    else if (mode === 'kiri') { m.facing = Math.PI; m.customFacing = true; }
+    else if (mode === 'kanan') { m.facing = 0; m.customFacing = true; }
+    else if (mode === 'rotate45') { m.facing = (m.facing || 0) - (Math.PI / 4); m.customFacing = true; }
   });
 
   triggerHaptic5D(15);
   triggerAutoSave();
-  setStatus(selectedMemberIds.length > 0 ? `Arah ${targets.length} titik diubah` : "Arah semua pasukan diubah");
 }
 
 document.querySelectorAll('.face-btn[data-face]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    applyFacingDirection(btn.getAttribute('data-face'));
-  });
+  btn.addEventListener('click', () => applyFacingDirection(btn.getAttribute('data-face')));
 });
 
-document.getElementById('btnFaceRotate').addEventListener('click', () => {
-  applyFacingDirection('rotate45');
-});
+document.getElementById('btnFaceRotate').addEventListener('click', () => applyFacingDirection('rotate45'));
 
 function init5DScene() {
   const container = document.getElementById('canvas-5d-container');
@@ -1428,26 +1380,16 @@ function init5DScene() {
     camDistance = Math.max(fieldMetersL, fieldMetersW) * 1.1;
     updateCamera5DPosition();
 
-    threeRenderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'default',
-      preserveDrawingBuffer: true
-    });
+    threeRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default', preserveDrawingBuffer: true });
     threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     threeRenderer.setSize(fieldW, totalH);
     container.innerHTML = '';
     container.appendChild(threeRenderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.95);
-    threeScene.add(hemiLight);
-
+    threeScene.add(new THREE.HemisphereLight(0xffffff, 0x64748b, 0.95));
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
     sunLight.position.set(16, 32, 18);
     threeScene.add(sunLight);
-
-    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.35);
-    fillLight.position.set(-16, 14, -14);
-    threeScene.add(fillLight);
 
     let isDraggingCam = false;
     let isBlocking5D = false;
@@ -1461,9 +1403,6 @@ function init5DScene() {
     let prevPointerX = 0;
     let prevPointerY = 0;
 
-    let pinchStartDist5D = null;
-    let pinchStartCamDist = camDistance;
-
     const selBoxEl = document.getElementById('selectionBox5D');
     const domEl = threeRenderer.domElement;
 
@@ -1472,35 +1411,6 @@ function init5DScene() {
       camDistance = Math.max(5.5, Math.min(65, camDistance + (e.deltaY * 0.015)));
       updateCamera5DPosition();
     }, { passive: false });
-
-    domEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
-        isDraggingCam = false;
-        draggedMemberId = null;
-        pinchStartDist5D = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        pinchStartCamDist = camDistance;
-      }
-    }, { passive: true });
-
-    domEl.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2 && pinchStartDist5D) {
-        e.preventDefault();
-        const curDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        const ratio = pinchStartDist5D / Math.max(10, curDist);
-        camDistance = Math.max(5.5, Math.min(65, pinchStartCamDist * ratio));
-        updateCamera5DPosition();
-      }
-    }, { passive: false });
-
-    domEl.addEventListener('touchend', () => {
-      pinchStartDist5D = null;
-    });
 
     const getRaycasterFromEvent = (e) => {
       const rect = domEl.getBoundingClientRect();
@@ -1514,9 +1424,7 @@ function init5DScene() {
     };
 
     domEl.addEventListener('pointerdown', (e) => {
-      if (pinchStartDist5D) return;
       const rect = domEl.getBoundingClientRect();
-
       if (isBlockSelectMode) {
         isBlocking5D = true;
         blockStart5D = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -1545,7 +1453,7 @@ function init5DScene() {
         didMove5D = false;
 
         if (!selectedMemberIds.includes(draggedMemberId)) {
-          toggleMemberSelection(draggedMemberId);
+          setSelectedMembers([draggedMemberId]);
           clickedMember5D = null;
         } else {
           clickedMember5D = draggedMemberId;
@@ -1557,9 +1465,7 @@ function init5DScene() {
         rc.ray.intersectPlane(dragPlane, dragOriginPoint);
         dragStart3DPositions = {};
         selectedMemberIds.forEach(id => {
-          if (threeMembers[id]) {
-            dragStart3DPositions[id] = threeMembers[id].position.clone();
-          }
+          if (threeMembers[id]) dragStart3DPositions[id] = threeMembers[id].position.clone();
         });
       } else {
         isDraggingCam = true;
@@ -1570,7 +1476,7 @@ function init5DScene() {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!is5DMode || pinchStartDist5D) return;
+      if (!is5DMode) return;
       const rect = domEl.getBoundingClientRect();
 
       if (isBlocking5D) {
@@ -1644,24 +1550,12 @@ function init5DScene() {
         });
 
         setSelectedMembers(matched);
-        if (matched.length > 0) {
-          setStatus(`${matched.length} titik terblok di 5D`);
-          triggerHaptic5D(20);
-        }
       }
 
       if (draggedMemberId) {
         if (!didMove5D && clickedMember5D) {
           toggleMemberSelection(clickedMember5D);
         } else if (didMove5D) {
-          const targetPt = getTargetPointCoords();
-          selectedMemberIds.forEach(id => {
-            const target = scenes[currentSceneIdx].members.find(item => item.id === id);
-            if (target && target.id !== 'D' && target.customFacing !== true) {
-              target.facing = getFacingToTargetAngle(target.x, target.y, targetPt.x, targetPt.y);
-            }
-          });
-          setStatus("Posisi 5D tersimpan");
           triggerAutoSave();
         }
         draggedMemberId = null;
@@ -1669,9 +1563,7 @@ function init5DScene() {
       }
 
       if (isDraggingCam) {
-        if (!didMove5D) {
-          setSelectedMembers([]);
-        }
+        if (!didMove5D) setSelectedMembers([]);
         isDraggingCam = false;
       }
     });
@@ -1695,25 +1587,20 @@ function resize5DView() {
   threeRenderer.setSize(fieldW, totalH);
 }
 
-// ============================================================================
-// MODEL KARAKTER MANUSIA AI SUPER REALISTIS & RINGAN (ANATOMI & SENDI PENUH)
-// ============================================================================
 function create5DHumanFigure(member) {
   const group = new THREE.Group();
   const uni = normalizeMemberUniform(member);
   const faceTex = createAIHumanFaceTexture();
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2a77b, roughness: 0.65, metalness: 0.02 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
-  const topMat = new THREE.MeshStandardMaterial({ color: uni.top, roughness: 0.55, metalness: 0.05 });
-  const bottomMat = new THREE.MeshStandardMaterial({ color: uni.bottom, roughness: 0.6, metalness: 0.05 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: uni.boots, roughness: 0.22, metalness: 0.35 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2a77b, roughness: 0.65 });
+  const topMat = new THREE.MeshStandardMaterial({ color: uni.top, roughness: 0.55 });
+  const bottomMat = new THREE.MeshStandardMaterial({ color: uni.bottom, roughness: 0.6 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: uni.boots, roughness: 0.25 });
   const whiteAttrMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.75 });
-  const redRibbonMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25 });
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.32, 18),
+    new THREE.CircleGeometry(0.32, 16),
     new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.34 })
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -1721,7 +1608,7 @@ function create5DHumanFigure(member) {
   group.add(shadow);
 
   const selRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.28, 0.37, 22),
+    new THREE.RingGeometry(0.28, 0.37, 20),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
   selRing.rotation.x = -Math.PI / 2;
@@ -1729,10 +1616,13 @@ function create5DHumanFigure(member) {
   selRing.visible = selectedMemberIds.includes(member.id);
   group.add(selRing);
 
-  const pelvis = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.155, 0.165, 0.14, 14),
-    bottomMat
-  );
+  // Sprite Nama & Catatan di atas kepala karakter 5D saat disorot
+  const nameText = member.note ? `${member.label} : ${member.note}` : member.label;
+  const nameSprite = create5DNameplateSprite(nameText);
+  nameSprite.visible = selectedMemberIds.includes(member.id) && selectedMemberIds.length === 1;
+  group.add(nameSprite);
+
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.14, 12), bottomMat);
   pelvis.scale.set(1.12, 1, 0.72);
   pelvis.position.y = 0.87;
   group.add(pelvis);
@@ -1741,48 +1631,12 @@ function create5DHumanFigure(member) {
   torsoGroup.position.y = 0.93;
   group.add(torsoGroup);
 
-  const chest = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.195, 0.155, 0.38, 16),
-    topMat
-  );
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.155, 0.38, 14), topMat);
   chest.scale.set(1.15, 1, 0.68);
   chest.position.y = 0.26;
   torsoGroup.add(chest);
 
-  [-0.21, 0.21].forEach(sx => {
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), topMat);
-    deltoid.scale.set(0.95, 1.15, 0.9);
-    deltoid.position.set(sx, 0.42, 0);
-    torsoGroup.add(deltoid);
-
-    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.018, 0.055), goldMat);
-    ep.position.set(sx * 0.85, 0.47, 0);
-    torsoGroup.add(ep);
-  });
-
-  const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.082, 0.092, 0.052, 12),
-    topMat
-  );
-  collar.position.y = 0.47;
-  torsoGroup.add(collar);
-
-  const badgeRed = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.015), redRibbonMat);
-  badgeRed.position.set(-0.085, 0.34, 0.125);
-  const badgeWhite = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.022, 0.015), whiteAttrMat);
-  badgeWhite.position.set(-0.085, 0.318, 0.125);
-  torsoGroup.add(badgeRed, badgeWhite);
-
-  [0.39, 0.31, 0.23, 0.15].forEach(by => {
-    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), goldMat);
-    btn.position.set(0, by, 0.13);
-    torsoGroup.add(btn);
-  });
-
-  const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.165, 0.168, 0.056, 14),
-    whiteAttrMat
-  );
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.168, 0.056, 12), whiteAttrMat);
   belt.scale.set(1.12, 1, 0.72);
   belt.position.y = 0.03;
   torsoGroup.add(belt);
@@ -1791,10 +1645,7 @@ function create5DHumanFigure(member) {
   buckle.position.set(0, 0.03, 0.125);
   torsoGroup.add(buckle);
 
-  const neck = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.056, 0.068, 0.09, 12),
-    skinMat
-  );
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.09, 10), skinMat);
   neck.position.y = 0.52;
   torsoGroup.add(neck);
 
@@ -1803,137 +1654,77 @@ function create5DHumanFigure(member) {
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.124, 20, 18),
+    new THREE.SphereGeometry(0.124, 16, 14),
     new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.6 })
   );
   headMesh.scale.set(0.91, 1.08, 0.98);
   headMesh.rotation.y = -Math.PI / 2;
   headGroup.add(headMesh);
 
-  const backHair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.125, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
-    hairMat
-  );
-  backHair.scale.set(0.93, 1.06, 1.0);
-  backHair.rotation.x = -0.35;
-  backHair.position.set(0, 0.015, -0.012);
-  headGroup.add(backHair);
-
-  [-0.114, 0.114].forEach(ex => {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), skinMat);
-    ear.scale.set(0.6, 1.2, 0.8);
-    ear.position.set(ex, -0.005, -0.005);
-    headGroup.add(ear);
-  });
-
   const capCrown = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.158, 0.124, 0.082, 16),
+    new THREE.CylinderGeometry(0.158, 0.124, 0.082, 14),
     new THREE.MeshStandardMaterial({ color: uni.cap, roughness: 0.45 })
   );
   capCrown.position.y = 0.108;
   headGroup.add(capCrown);
 
-  const capBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.127, 0.127, 0.026, 16),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
-  );
-  capBand.position.y = 0.068;
-  headGroup.add(capBand);
-
   const visor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.135, 0.146, 0.014, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.5 })
+    new THREE.CylinderGeometry(0.135, 0.146, 0.014, 12, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 })
   );
   visor.position.set(0, 0.055, 0.03);
   visor.rotation.x = 0.22;
   headGroup.add(visor);
 
-  const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), goldMat);
-  emblem.position.set(0, 0.105, 0.132);
-  headGroup.add(emblem);
+  function buildArm(side) {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.225, 0.41, 0);
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.24, 8), topMat);
+    up.position.y = -0.12;
+    sh.add(up);
 
-  function buildAIArticulatedArm(sideSign) {
-    const shoulderJoint = new THREE.Group();
-    shoulderJoint.position.set(sideSign * 0.225, 0.41, 0);
-
-    const upperArm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.052, 0.044, 0.24, 10),
-      topMat
-    );
-    upperArm.position.y = -0.12;
-    shoulderJoint.add(upperArm);
-
-    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), topMat);
-    elbowBall.position.y = -0.24;
-    shoulderJoint.add(elbowBall);
-
-    const elbowJoint = new THREE.Group();
-    elbowJoint.position.set(0, -0.24, 0);
-    shoulderJoint.add(elbowJoint);
-
-    const forearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.043, 0.035, 0.23, 10),
-      topMat
-    );
-    forearm.position.y = -0.115;
-    elbowJoint.add(forearm);
-
-    const hand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.042, 0.088, 0.068),
-      whiteAttrMat
-    );
-    hand.position.y = -0.25;
-    elbowJoint.add(hand);
-
-    return { shoulder: shoulderJoint, elbow: elbowJoint };
+    const el = new THREE.Group();
+    el.position.set(0, -0.24, 0);
+    sh.add(el);
+    const fo = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.23, 8), topMat);
+    fo.position.y = -0.115;
+    el.add(fo);
+    const hd = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.085, 0.066), whiteAttrMat);
+    hd.position.y = -0.25;
+    el.add(hd);
+    return { shoulder: sh, elbow: el };
   }
 
-  const leftArm = buildAIArticulatedArm(-1);
-  const rightArm = buildAIArticulatedArm(1);
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
   torsoGroup.add(leftArm.shoulder, rightArm.shoulder);
 
-  function buildAIArticulatedLeg(sideSign) {
-    const hipJoint = new THREE.Group();
-    hipJoint.position.set(sideSign * 0.095, 0.85, 0);
+  function buildLeg(side) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.095, 0.85, 0);
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.064, 0.40, 10), bottomMat);
+    th.position.y = -0.20;
+    hip.add(th);
 
-    const thigh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.082, 0.066, 0.40, 12),
-      bottomMat
-    );
-    thigh.position.y = -0.20;
-    hipJoint.add(thigh);
-
-    const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), bottomMat);
-    kneeBall.position.y = -0.40;
-    hipJoint.add(kneeBall);
-
-    const kneeJoint = new THREE.Group();
-    kneeJoint.position.set(0, -0.40, 0);
-    hipJoint.add(kneeJoint);
-
-    const shin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.064, 0.052, 0.36, 12),
-      bottomMat
-    );
-    shin.position.y = -0.18;
-    kneeJoint.add(shin);
-
-    const shoe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.112, 0.095, 0.235),
-      bootMat
-    );
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.40, 0);
+    hip.add(knee);
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.05, 0.36, 10), bottomMat);
+    sh.position.y = -0.18;
+    knee.add(sh);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.23), bootMat);
     shoe.position.set(0, -0.395, 0.045);
-    kneeJoint.add(shoe);
-
-    return { hip: hipJoint, knee: kneeJoint };
+    knee.add(shoe);
+    return { hip, knee };
   }
 
-  const leftLeg = buildAIArticulatedLeg(-1);
-  const rightLeg = buildAIArticulatedLeg(1);
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
   group.add(leftLeg.hip, rightLeg.hip);
 
   group.userData = {
     selRing,
+    nameSprite,
     torso: torsoGroup,
     head: headGroup,
     leftShoulder: leftArm.shoulder,
@@ -1950,103 +1741,80 @@ function create5DHumanFigure(member) {
   return group;
 }
 
+function update5DSelectionHighlight() {
+  const sceneData = scenes[currentSceneIdx];
+  Object.entries(threeMembers).forEach(([id, fig]) => {
+    const isSel = selectedMemberIds.includes(id);
+    if (fig.userData.selRing) fig.userData.selRing.visible = isSel;
+
+    if (fig.userData.nameSprite) {
+      fig.remove(fig.userData.nameSprite);
+      if (isSel && selectedMemberIds.length === 1 && sceneData) {
+        const m = sceneData.members.find(item => item.id === id);
+        if (m) {
+          const textStr = m.note ? `${m.label} : ${m.note}` : m.label;
+          const newSprite = create5DNameplateSprite(textStr);
+          fig.add(newSprite);
+          fig.userData.nameSprite = newSprite;
+        }
+      }
+    }
+  });
+}
+
 function createRealisticFlagpole5D() {
   const flagGroup = new THREE.Group();
   const zPos = (fieldMetersW / 2) + 0.85;
 
-  const step1 = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 0.16, 1.8),
-    new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
-  );
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 1.8), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
   step1.position.set(0, 0.08, zPos);
   flagGroup.add(step1);
 
-  const step2 = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 0.16, 1.2),
-    new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
-  );
-  step2.position.set(0, 0.24, zPos);
-  flagGroup.add(step2);
-
-  const step3 = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.2, 0.7),
-    new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
-  );
-  step3.position.set(0, 0.42, zPos);
-  flagGroup.add(step3);
-
   const poleHeight = 7.5;
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.045, 0.075, poleHeight, 12),
-    new THREE.MeshPhongMaterial({ color: 0xf1f5f9, shininess: 90 })
-  );
-  pole.position.set(0, 0.5 + poleHeight / 2, zPos);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, poleHeight, 10), new THREE.MeshPhongMaterial({ color: 0xf1f5f9 }));
+  pole.position.set(0, 0.16 + poleHeight / 2, zPos);
   flagGroup.add(pole);
-
-  const finial = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 12, 12),
-    new THREE.MeshPhongMaterial({ color: 0xfacc15, shininess: 100 })
-  );
-  finial.position.set(0, 0.5 + poleHeight + 0.08, zPos);
-  flagGroup.add(finial);
-
-  const rope = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.01, 0.01, poleHeight - 0.3, 6),
-    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-  );
-  rope.position.set(0.08, 0.5 + poleHeight / 2, zPos);
-  flagGroup.add(rope);
 
   const flagW = 2.1;
   const flagH = 1.4;
-  const flagGeo = new THREE.PlaneGeometry(flagW, flagH, 12, 6);
   const flagCanvas = document.createElement('canvas');
-  flagCanvas.width = 128;
-  flagCanvas.height = 64;
+  flagCanvas.width = 64;
+  flagCanvas.height = 32;
   const fCtx = flagCanvas.getContext('2d');
   fCtx.fillStyle = '#dc2626';
-  fCtx.fillRect(0, 0, 128, 32);
+  fCtx.fillRect(0, 0, 64, 16);
   fCtx.fillStyle = '#ffffff';
-  fCtx.fillRect(0, 32, 128, 32);
+  fCtx.fillRect(0, 16, 64, 16);
 
-  const flagTex = new THREE.CanvasTexture(flagCanvas);
   const flagMesh = new THREE.Mesh(
-    flagGeo,
-    new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(flagW, flagH, 8, 4),
+    new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(flagCanvas), side: THREE.DoubleSide })
   );
-  flagMesh.position.set(flagW / 2 + 0.06, 0.5 + poleHeight - flagH / 2 - 0.15, zPos);
+  flagMesh.position.set(flagW / 2 + 0.06, 0.16 + poleHeight - flagH / 2 - 0.15, zPos);
   flagGroup.add(flagMesh);
 
   threeFlagMesh = flagMesh;
   return flagGroup;
 }
 
-function update5DSelectionHighlight() {
-  Object.entries(threeMembers).forEach(([id, fig]) => {
-    if (fig.userData.selRing) {
-      fig.userData.selRing.visible = selectedMemberIds.includes(id);
-    }
-  });
-}
-
 function map2DTo3D(x2d, y2d) {
-  const x3d = ((x2d / fieldW) - 0.5) * fieldMetersL;
-  const z3d = ((y2d / fieldH) - 0.5) * fieldMetersW;
-  return { x: x3d, z: z3d };
+  return {
+    x: ((x2d / fieldW) - 0.5) * fieldMetersL,
+    z: ((y2d / fieldH) - 0.5) * fieldMetersW
+  };
 }
 
 function map3DTo2D(x3d, z3d) {
-  const x2d = Math.round(((x3d / fieldMetersL) + 0.5) * fieldW);
-  const y2d = Math.round(((z3d / fieldMetersW) + 0.5) * fieldH);
-  return { x: x2d, y: y2d };
+  return {
+    x: Math.round(((x3d / fieldMetersL) + 0.5) * fieldW),
+    y: Math.round(((z3d / fieldMetersW) + 0.5) * fieldH)
+  };
 }
 
 function rebuild5DFieldAndTroops() {
   if (!threeScene) return;
   for (let i = threeScene.children.length - 1; i >= 0; i--) {
-    if (!(threeScene.children[i] instanceof THREE.Light)) {
-      threeScene.remove(threeScene.children[i]);
-    }
+    if (!(threeScene.children[i] instanceof THREE.Light)) threeScene.remove(threeScene.children[i]);
   }
   threeMembers = {};
   threeFlagMesh = null;
@@ -2075,21 +1843,7 @@ function rebuild5DFieldAndTroops() {
   mainFieldBorder.position.y = 0.015;
   threeScene.add(mainFieldBorder);
 
-  const centerLineGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, 0.014, -fieldMetersW / 2),
-    new THREE.Vector3(0, 0.014, fieldMetersW / 2)
-  ]);
-  threeScene.add(new THREE.Line(centerLineGeo, new THREE.LineBasicMaterial({ color: 0xffffff })));
-
   if (competitionMode === 'LKBB') {
-    const dantonBox = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 1.5),
-      new THREE.MeshLambertMaterial({ map: courtTex })
-    );
-    dantonBox.rotation.x = -Math.PI / 2;
-    dantonBox.position.set(0, 0.01, (fieldMetersW / 2) + 0.75);
-    threeScene.add(dantonBox);
-
     const dantonBorder = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.8, 1.5)),
       new THREE.LineBasicMaterial({ color: 0xffffff })
@@ -2132,9 +1886,6 @@ function sync5DPositions(animate = true) {
   });
 }
 
-// ============================================================================
-// ANIMASI 5D SESUAI SELURUH GERAKAN PERPANG TNI NO. 57 & NO. 58 TAHUN 2018
-// ============================================================================
 function start5DLoop() {
   if (threeAnimId) return;
   const clock = new THREE.Clock();
@@ -2150,8 +1901,7 @@ function start5DLoop() {
       const posAttr = threeFlagMesh.geometry.attributes.position;
       for (let i = 0; i < posAttr.count; i++) {
         const vx = posAttr.getX(i);
-        const wave = Math.sin(vx * 3.5 - elapsed * 5.5) * 0.08 * ((vx + 1.05) / 2.1);
-        posAttr.setZ(i, wave);
+        posAttr.setZ(i, Math.sin(vx * 3.5 - elapsed * 5.5) * 0.08 * ((vx + 1.05) / 2.1));
       }
       posAttr.needsUpdate = true;
     }
@@ -2176,37 +1926,10 @@ function start5DLoop() {
         const swing = Math.sin(t) * swingAmp;
         fig.userData.leftHip.rotation.set(swing, 0, 0);
         fig.userData.rightHip.rotation.set(-swing, 0, 0);
-        fig.userData.leftKnee.rotation.set(Math.max(0, -swing * (marchModeType === 'tegap' ? 0.25 : 0.85)), 0, 0);
-        fig.userData.rightKnee.rotation.set(Math.max(0, swing * (marchModeType === 'tegap' ? 0.25 : 0.85)), 0, 0);
-
-        if (perpangPosture === 'hormat_kanan' || perpangPosture === 'hormat') {
-          fig.userData.head.rotation.y = -0.65;
-          fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
-          fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
-          fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
-          fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
-        } else if (perpangPosture === 'hormat_kiri') {
-          fig.userData.head.rotation.y = 0.65;
-          fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
-          fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
-          fig.userData.leftShoulder.rotation.set(-swing * 1.1, 0, 0);
-          fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
-        } else if (marchModeType === 'tegap') {
-          fig.userData.leftShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, -swing * 1.55)), 0, 0);
-          fig.userData.rightShoulder.rotation.set(Math.max(-1.45, Math.min(0.52, swing * 1.55)), 0, 0);
-          fig.userData.leftElbow.rotation.set(-0.1, 0, 0);
-          fig.userData.rightElbow.rotation.set(-0.1, 0, 0);
-        } else if (marchModeType === 'lari') {
-          fig.userData.leftShoulder.rotation.set(-swing * 0.8, 0, 0);
-          fig.userData.rightShoulder.rotation.set(swing * 0.8, 0, 0);
-          fig.userData.leftElbow.rotation.set(-1.45, 0, 0);
-          fig.userData.rightElbow.rotation.set(-1.45, 0, 0);
-        } else {
-          fig.userData.leftShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, -swing * 0.95)), 0, 0);
-          fig.userData.rightShoulder.rotation.set(Math.max(-0.78, Math.min(0.52, swing * 0.95)), 0, 0);
-          fig.userData.leftElbow.rotation.set(-0.15, 0, 0);
-          fig.userData.rightElbow.rotation.set(-0.15, 0, 0);
-        }
+        fig.userData.leftKnee.rotation.set(Math.max(0, -swing * 0.6), 0, 0);
+        fig.userData.rightKnee.rotation.set(Math.max(0, swing * 0.6), 0, 0);
+        fig.userData.leftShoulder.rotation.set(-swing * 0.95, 0, 0);
+        fig.userData.rightShoulder.rotation.set(swing * 0.95, 0, 0);
       } else {
         fig.position.x = target.x;
         fig.position.z = target.z;
@@ -2224,13 +1947,7 @@ function start5DLoop() {
         fig.userData.leftElbow.rotation.set(0, 0, 0);
         fig.userData.rightElbow.rotation.set(0, 0, 0);
 
-        if (perpangPosture === 'jalan_di_tempat') {
-          const march = Math.sin(t);
-          fig.userData.leftHip.rotation.x = -Math.max(0, march) * 1.35;
-          fig.userData.rightHip.rotation.x = -Math.max(0, -march) * 1.35;
-          fig.userData.leftKnee.rotation.x = Math.max(0, march) * 1.45;
-          fig.userData.rightKnee.rotation.x = Math.max(0, -march) * 1.45;
-        } else if (perpangPosture === 'hormat' || perpangPosture === 'hormat_kanan') {
+        if (perpangPosture === 'hormat' || perpangPosture === 'hormat_kanan') {
           fig.userData.rightShoulder.rotation.set(-1.35, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-1.95, 0, 0.35);
           if (perpangPosture === 'hormat_kanan') fig.userData.head.rotation.y = -0.65;
@@ -2241,50 +1958,12 @@ function start5DLoop() {
           fig.userData.rightShoulder.rotation.set(0.35, 0, -0.15);
           fig.userData.leftElbow.rotation.set(-0.75, 0, -0.45);
           fig.userData.rightElbow.rotation.set(-0.75, 0, 0.45);
-        } else if (perpangPosture === 'parade_istirahat') {
-          fig.userData.leftHip.rotation.set(0, 0, 0.16);
-          fig.userData.rightHip.rotation.set(0, 0, -0.16);
-          fig.userData.leftShoulder.rotation.set(0.45, 0, 0.18);
-          fig.userData.rightShoulder.rotation.set(0.45, 0, -0.18);
-          fig.userData.leftElbow.rotation.set(-0.95, 0, -0.5);
-          fig.userData.rightElbow.rotation.set(-0.95, 0, 0.5);
-        } else if (perpangPosture === 'periksa_kerapihan') {
-          const phase = (elapsed * 1.4) % 3;
-          fig.userData.leftHip.rotation.set(0, 0, 0.15);
-          fig.userData.rightHip.rotation.set(0, 0, -0.15);
-          if (phase < 1.2) {
-            fig.userData.torso.rotation.x = 0.55;
-            fig.userData.leftShoulder.rotation.set(-0.65, 0, 0);
-            fig.userData.rightShoulder.rotation.set(-0.65, 0, 0);
-          } else if (phase < 2.2) {
-            fig.userData.torso.rotation.x = 0.12;
-            fig.userData.leftShoulder.rotation.set(-0.45, 0, -0.2);
-            fig.userData.rightShoulder.rotation.set(-0.45, 0, 0.2);
-            fig.userData.leftElbow.rotation.set(-1.1, 0, 0);
-            fig.userData.rightElbow.rotation.set(-1.1, 0, 0);
-          } else {
-            fig.userData.rightShoulder.rotation.set(-1.4, 0, -0.4);
-            fig.userData.rightElbow.rotation.set(-1.9, 0, 0.35);
-          }
         } else if (perpangPosture === 'lencang_kanan') {
           fig.userData.rightShoulder.rotation.set(0, 0, -1.52);
           fig.userData.head.rotation.y = -1.25;
         } else if (perpangPosture === 'lencang_kiri') {
           fig.userData.leftShoulder.rotation.set(0, 0, 1.52);
           fig.userData.head.rotation.y = 1.25;
-        } else if (perpangPosture === 'setengah_lencang_kanan') {
-          fig.userData.rightShoulder.rotation.set(0, 0, -0.78);
-          fig.userData.rightElbow.rotation.set(0, 0, 1.45);
-          fig.userData.head.rotation.y = -1.25;
-        } else if (perpangPosture === 'setengah_lencang_kiri') {
-          fig.userData.leftShoulder.rotation.set(0, 0, 0.78);
-          fig.userData.leftElbow.rotation.set(0, 0, -1.45);
-          fig.userData.head.rotation.y = 1.25;
-        } else if (perpangPosture === 'lencang_depan') {
-          fig.userData.rightShoulder.rotation.set(-1.52, 0, 0);
-        } else if (perpangPosture === 'hitung') {
-          const turnWave = Math.max(0, Math.sin((elapsed - hitungStartTime) * 4 - idx * 0.45));
-          fig.userData.head.rotation.y = -turnWave * 1.15;
         }
       }
     });
@@ -2302,7 +1981,7 @@ function stop5DLoop() {
 }
 
 // ============================================================================
-// BAGIAN 8: PERINTAH SUARA PERPANG TNI NO. 57 & NO. 58 TAHUN 2018 & AUDIO
+// BAGIAN 9: AUDIO & PERINTAH SUARA
 // ============================================================================
 const audioInput = document.getElementById('audioInput');
 const btnRecordVoice = document.getElementById('btnRecordVoice');
@@ -2318,14 +1997,12 @@ function attachAudioBlobOrFile(srcUrl, labelText) {
   document.getElementById('audioBadge').classList.remove('hidden');
 }
 
-document.getElementById('btnAudio').addEventListener('click', () => {
-  audioInput.click();
-});
+document.getElementById('btnAudio').addEventListener('click', () => audioInput.click());
 
 audioInput.addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  attachAudioBlobOrFile(URL.createObjectURL(file), "🎵 " + file.name);
+  attachAudioBlobOrFile(URL.createObjectURL(file), "Audio: " + file.name);
   setStatus("File audio siap");
 });
 
@@ -2337,272 +2014,49 @@ function stopContinuousMarching() {
   }
 }
 
-function extractStepCountFromCommand(cmd) {
-  if (cmd.includes('empat') || cmd.includes('4')) return 4;
-  if (cmd.includes('tiga') || cmd.includes('3')) return 3;
-  if (cmd.includes('dua') || cmd.includes('2')) return 2;
-  return 1;
-}
-
-function executeDantonVoiceCommand(rawText) {
-  const cmd = rawText.toLowerCase().trim();
-  if (!cmd) return;
-
-  if (!is5DMode && typeof THREE !== 'undefined') {
-    document.getElementById('btnToggle5D').click();
-  }
-
-  if (cmd.includes('parade istirahat')) {
-    stopContinuousMarching();
-    perpangPosture = 'parade_istirahat';
-    setStatus(`🎙️ "${rawText}" → Parade Istirahat di Tempat!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('istirahat')) {
-    stopContinuousMarching();
-    perpangPosture = 'istirahat';
-    setStatus(`🎙️ "${rawText}" → Istirahat di Tempat Grak!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('periksa kerapihan') || cmd.includes('periksa kerapian')) {
-    stopContinuousMarching();
-    perpangPosture = 'periksa_kerapihan';
-    setStatus(`🎙️ "${rawText}" → Periksa Kerapihan Grak!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('setengah lengan lencang kanan')) {
-    perpangPosture = 'setengah_lencang_kanan';
-    setStatus(`🎙️ "${rawText}" → Setengah Lengan Lencang Kanan!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('setengah lengan lencang kiri')) {
-    perpangPosture = 'setengah_lencang_kiri';
-    setStatus(`🎙️ "${rawText}" → Setengah Lengan Lencang Kiri!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('lencang kanan')) {
-    perpangPosture = 'lencang_kanan';
-    setStatus(`🎙️ "${rawText}" → Lencang Kanan Grak!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('lencang kiri')) {
-    perpangPosture = 'lencang_kiri';
-    setStatus(`🎙️ "${rawText}" → Lencang Kiri Grak!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('lencang depan')) {
-    perpangPosture = 'lencang_depan';
-    setStatus(`🎙️ "${rawText}" → Lencang Depan Grak!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('hitung')) {
-    perpangPosture = 'hitung';
-    hitungStartTime = performance.now() / 1000;
-    setStatus(`🎙️ "${rawText}" → Berhitung!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('hormat kanan')) {
-    perpangPosture = 'hormat_kanan';
-    setStatus(`🎙️ "${rawText}" → Hormat Kanan Grak!`);
-    triggerHaptic5D(20);
-  } else if (cmd.includes('hormat kiri')) {
-    perpangPosture = 'hormat_kiri';
-    setStatus(`🎙️ "${rawText}" → Hormat Kiri Grak!`);
-    triggerHaptic5D(20);
-  } else if (cmd.includes('hormat')) {
-    perpangPosture = 'hormat';
-    setStatus(`🎙️ "${rawText}" → Hormat Grak!`);
-    triggerHaptic5D(20);
-  } else if (cmd.includes('tegak') || cmd.includes('siap')) {
-    stopContinuousMarching();
-    perpangPosture = 'siap';
-    marchModeType = 'biasa';
-    setStatus(`🎙️ "${rawText}" → Sikap Sempurna!`);
-    triggerHaptic5D(18);
-  } else if (cmd.includes('balik kanan')) {
-    applyDirectionAndHaluan('balik_kanan', 1);
-    setStatus(`🎙️ "${rawText}" → Balik Kanan Grak!`);
-  } else if (cmd.includes('serong kanan')) {
-    applyDirectionAndHaluan('serong_kanan', 1);
-    setStatus(`🎙️ "${rawText}" → Hadap Serong Kanan Grak!`);
-  } else if (cmd.includes('serong kiri')) {
-    applyDirectionAndHaluan('serong_kiri', 1);
-    setStatus(`🎙️ "${rawText}" → Hadap Serong Kiri Grak!`);
-  } else if (cmd.includes('hadap kanan') || cmd.includes('belok kanan')) {
-    applyDirectionAndHaluan('hadapkanan_relatif', 1);
-    setStatus(`🎙️ "${rawText}" → Hadap / Belok Kanan!`);
-  } else if (cmd.includes('hadap kiri') || cmd.includes('belok kiri')) {
-    applyDirectionAndHaluan('hadapkiri_relatif', 1);
-    setStatus(`🎙️ "${rawText}" → Hadap / Belok Kiri!`);
-  } else if (cmd.includes('haluan kanan') || cmd.includes('melintang kanan')) {
-    applyDirectionAndHaluan('haluan_kanan', 1);
-    setStatus(`🎙️ "${rawText}" → Haluan / Melintang Kanan!`);
-  } else if (cmd.includes('haluan kiri') || cmd.includes('melintang kiri')) {
-    applyDirectionAndHaluan('haluan_kiri', 1);
-    setStatus(`🎙️ "${rawText}" → Haluan / Melintang Kiri!`);
-  } else if (cmd.includes('langkah ke depan')) {
-    const steps = extractStepCountFromCommand(cmd);
-    applyDirectionAndHaluan('maju', steps);
-    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Depan!`);
-  } else if (cmd.includes('langkah ke belakang')) {
-    const steps = extractStepCountFromCommand(cmd);
-    applyDirectionAndHaluan('mundur', steps);
-    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Belakang!`);
-  } else if (cmd.includes('langkah ke kanan')) {
-    const steps = extractStepCountFromCommand(cmd);
-    applyDirectionAndHaluan('geser_kanan', steps);
-    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Kanan!`);
-  } else if (cmd.includes('langkah ke kiri')) {
-    const steps = extractStepCountFromCommand(cmd);
-    applyDirectionAndHaluan('geser_kiri', steps);
-    setStatus(`🎙️ "${rawText}" → ${steps} Langkah ke Kiri!`);
-  } else if (cmd.includes('jalan di tempat')) {
-    stopContinuousMarching();
-    perpangPosture = 'jalan_di_tempat';
-    setStatus(`🎙️ "${rawText}" → Jalan di Tempat Grak!`);
-    triggerHaptic5D(20);
-  } else if (cmd.includes('henti')) {
-    stopContinuousMarching();
-    perpangPosture = 'siap';
-    marchModeType = 'biasa';
-    setStatus(`🎙️ "${rawText}" → Henti Grak!`);
-    triggerHaptic5D(25);
-  } else if (cmd.includes('langkah tegap')) {
-    perpangPosture = 'siap';
-    marchModeType = 'tegap';
-    applyDirectionAndHaluan('maju', 1);
-    stopContinuousMarching();
-    isMarchingContinuous = true;
-    marchingInterval = setInterval(() => {
-      if (!isMarchingContinuous) return;
-      applyDirectionAndHaluan('maju', 1);
-    }, 950);
-    setStatus(`🎙️ "${rawText}" → Langkah Tegap Maju Jalan!`);
-  } else if (cmd.includes('langkah perlahan')) {
-    perpangPosture = 'siap';
-    marchModeType = 'perlahan';
-    applyDirectionAndHaluan('maju', 1);
-    stopContinuousMarching();
-    isMarchingContinuous = true;
-    marchingInterval = setInterval(() => {
-      if (!isMarchingContinuous) return;
-      applyDirectionAndHaluan('maju', 1);
-    }, 1300);
-    setStatus(`🎙️ "${rawText}" → Langkah Perlahan Jalan!`);
-  } else if (cmd.includes('lari')) {
-    perpangPosture = 'siap';
-    marchModeType = 'lari';
-    applyDirectionAndHaluan('maju', 1);
-    stopContinuousMarching();
-    isMarchingContinuous = true;
-    marchingInterval = setInterval(() => {
-      if (!isMarchingContinuous) return;
-      applyDirectionAndHaluan('maju', 1);
-    }, 650);
-    setStatus(`🎙️ "${rawText}" → Langkah Lari Maju Jalan!`);
-  } else if (cmd.includes('maju') || cmd.includes('langkah biasa')) {
-    perpangPosture = 'siap';
-    marchModeType = 'biasa';
-    applyDirectionAndHaluan('maju', 1);
-    stopContinuousMarching();
-    isMarchingContinuous = true;
-    marchingInterval = setInterval(() => {
-      if (!isMarchingContinuous) return;
-      applyDirectionAndHaluan('maju', 1);
-    }, 950);
-    setStatus(`🎙️ "${rawText}" → Maju Jalan!`);
-  } else if (cmd.includes('mundur')) {
-    stopContinuousMarching();
-    perpangPosture = 'siap';
-    applyDirectionAndHaluan('mundur', 1);
-    setStatus(`🎙️ "${rawText}" → Mundur!`);
-  } else {
-    setStatus(`🎙️ Suara: "${rawText}"`);
-  }
-}
-
-function startLiveSpeechRecognition() {
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) return;
-
-  speechRecognition = new SpeechRec();
-  speechRecognition.lang = 'id-ID';
-  speechRecognition.continuous = true;
-  speechRecognition.interimResults = false;
-
-  speechRecognition.onresult = (event) => {
-    const lastIdx = event.results.length - 1;
-    const transcript = event.results[lastIdx][0].transcript;
-    executeDantonVoiceCommand(transcript);
-  };
-
-  speechRecognition.onend = () => {
-    if (isRecordingVoice && speechRecognition) {
-      try { speechRecognition.start(); } catch (e) {}
-    }
-  };
-
-  try { speechRecognition.start(); } catch (e) {}
-}
-
-function stopLiveSpeechRecognition() {
-  if (speechRecognition) {
-    try { speechRecognition.stop(); } catch (e) {}
-    speechRecognition = null;
-  }
-}
-
 btnRecordVoice.addEventListener('click', async () => {
   if (!isRecordingVoice) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showPopup("Mikrofon Tidak Didukung", "Browser Anda tidak mendukung akses mikrofon langsung.");
       return;
     }
-
     try {
       const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       voiceChunks = [];
       mediaRecorderVoice = new MediaRecorder(micStream);
-
-      mediaRecorderVoice.ondataavailable = (e) => {
-        if (e.data.size > 0) voiceChunks.push(e.data);
-      };
-
+      mediaRecorderVoice.ondataavailable = (e) => { if (e.data.size > 0) voiceChunks.push(e.data); };
       mediaRecorderVoice.onstop = () => {
         micStream.getTracks().forEach(track => track.stop());
-        const voiceBlob = new Blob(voiceChunks, { type: 'audio/webm' });
-        const voiceUrl = URL.createObjectURL(voiceBlob);
-        attachAudioBlobOrFile(voiceUrl, "🎙️ Rekaman Aba-aba Danton");
+        const voiceUrl = URL.createObjectURL(new Blob(voiceChunks, { type: 'audio/webm' }));
+        attachAudioBlobOrFile(voiceUrl, "Rekaman Aba-aba Danton");
         setStatus("Aba-aba suara tersimpan");
-        triggerHaptic5D(25);
       };
-
       mediaRecorderVoice.start();
       isRecordingVoice = true;
-      startLiveSpeechRecognition();
       btnRecordVoice.classList.add('recording');
-      btnRecordVoice.innerText = '⏹ Stop';
-      setStatus("🎙️ Ucapkan aba-aba PERPANG 57/58...");
-      triggerHaptic5D(18);
+      setStatus("Merekam suara...");
     } catch (err) {
-      showPopup("Izin Mikrofon Ditolak", "Izinkan akses mikrofon di browser untuk memberi perintah suara aba-aba.");
+      showPopup("Izin Mikrofon Ditolak", "Izinkan akses mikrofon di browser.");
     }
   } else {
     isRecordingVoice = false;
-    stopLiveSpeechRecognition();
-    stopContinuousMarching();
-    if (mediaRecorderVoice && mediaRecorderVoice.state !== 'inactive') {
-      mediaRecorderVoice.stop();
-    }
+    if (mediaRecorderVoice && mediaRecorderVoice.state !== 'inactive') mediaRecorderVoice.stop();
     btnRecordVoice.classList.remove('recording');
-    btnRecordVoice.innerText = '🎙️ Suara';
   }
 });
 
 document.getElementById('btnRemoveAudio').addEventListener('click', () => {
-  if (audioElement) {
-    audioElement.pause();
-    audioElement = null;
-  }
+  if (audioElement) { audioElement.pause(); audioElement = null; }
   audioInput.value = "";
   document.getElementById('audioBadge').classList.add('hidden');
   setStatus("Audio dihapus");
 });
 
 // ============================================================================
-// BAGIAN 9: TIMELINE HITUNGAN (RENAME/HAPUS), PLAY & EXPORT VIDEO HD 1080P
+// BAGIAN 10: TIMELINE HITUNGAN (SWIPE & DRAG URUTAN), PLAY & EXPORT VIDEO
 // ============================================================================
+let draggedSceneIdx = null;
+
 function renderTimelineUI() {
   const listEl = document.getElementById('sceneList');
   listEl.innerHTML = '';
@@ -2611,21 +2065,95 @@ function renderTimelineUI() {
     const card = document.createElement('div');
     card.className = `scene-card ${idx === currentSceneIdx ? 'active' : ''}`;
     card.innerText = sc.name;
+    card.draggable = true;
+
     card.onclick = () => {
       if (!isPlaying) renderScene(idx);
     };
     card.ondblclick = () => {
       if (!isPlaying) renameActiveScene();
     };
+
+    // Drag-and-drop urutan kartu hitungan (PC & Browser modern)
+    card.addEventListener('dragstart', () => {
+      draggedSceneIdx = idx;
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      draggedSceneIdx = null;
+    });
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (draggedSceneIdx === null || draggedSceneIdx === idx) return;
+      saveHistoryState();
+      const movedItem = scenes.splice(draggedSceneIdx, 1)[0];
+      scenes.splice(idx, 0, movedItem);
+      currentSceneIdx = idx;
+      renderScene(currentSceneIdx, false);
+      triggerAutoSave();
+      setStatus(`Urutan dipindah: ${movedItem.name}`);
+    });
+
     listEl.appendChild(card);
+
+    // Otomatis gulir kartu aktif agar terlihat saat di-swipe
+    if (idx === currentSceneIdx) {
+      setTimeout(() => {
+        card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }, 20);
+    }
   });
 }
+
+// Tombol panah navigasi swipe kiri/kanan hitungan
+document.getElementById('btnPrevScene').addEventListener('click', () => {
+  if (!isPlaying && currentSceneIdx > 0) {
+    renderScene(currentSceneIdx - 1);
+  }
+});
+
+document.getElementById('btnNextScene').addEventListener('click', () => {
+  if (!isPlaying && currentSceneIdx < scenes.length - 1) {
+    renderScene(currentSceneIdx + 1);
+  }
+});
+
+// Gesture Swipe Kiri/Kanan di area luar lapang (atau pada timeline) untuk pindah hitungan
+let touchSwipeStartX = 0;
+let touchSwipeStartY = 0;
+const timelinePanelEl = document.querySelector('.timeline-panel');
+
+timelinePanelEl.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) {
+    touchSwipeStartX = e.touches[0].clientX;
+    touchSwipeStartY = e.touches[0].clientY;
+  }
+}, { passive: true });
+
+timelinePanelEl.addEventListener('touchend', (e) => {
+  if (e.changedTouches.length === 1 && !isPlaying) {
+    const dx = e.changedTouches[0].clientX - touchSwipeStartX;
+    const dy = e.changedTouches[0].clientY - touchSwipeStartY;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0 && currentSceneIdx < scenes.length - 1) {
+        renderScene(currentSceneIdx + 1);
+      } else if (dx > 0 && currentSceneIdx > 0) {
+        renderScene(currentSceneIdx - 1);
+      }
+    }
+  }
+}, { passive: true });
 
 document.getElementById('btnAddScene').addEventListener('click', () => {
   saveHistoryState();
   const lastScene = scenes[scenes.length - 1];
   scenes.push({
     name: `Hitungan ${scenes.length + 1}`,
+    note: "",
     members: JSON.parse(JSON.stringify(lastScene.members))
   });
   renderScene(scenes.length - 1);
@@ -2643,7 +2171,7 @@ async function renameActiveScene() {
     { isPrompt: true, defaultValue: activeScene.name }
   );
 
-  if (newName === null || newName === "") return;
+  if (!newName) return;
 
   saveHistoryState();
   activeScene.name = newName;
@@ -2694,40 +2222,19 @@ async function runFormationPlayback() {
   for (let i = 1; i < scenes.length; i++) {
     currentSceneIdx = i;
     renderTimelineUI();
-    if (is5DMode) triggerHaptic5D(18);
-
-    const scName = scenes[i].name.toLowerCase();
-    if (scName.includes('hormat')) perpangPosture = 'hormat';
-    else if (scName.includes('istirahat')) perpangPosture = 'istirahat';
-    else if (scName.includes('lencang kanan')) perpangPosture = 'lencang_kanan';
-    else if (scName.includes('lencang kiri')) perpangPosture = 'lencang_kiri';
-    else if (scName.includes('jalan di tempat')) perpangPosture = 'jalan_di_tempat';
-    else perpangPosture = 'siap';
-
-    if (scName.includes('tegap')) marchModeType = 'tegap';
-    else marchModeType = 'biasa';
+    if (sceneNoteInputEl) sceneNoteInputEl.value = scenes[i].note || '';
 
     scenes[i].members.forEach(m => {
       if (memberNodes[m.id]) {
-        memberNodes[m.id].to({
-          x: m.x,
-          y: m.y,
-          duration: 1.0,
-          easing: Konva.Easings.EaseInOut
-        });
+        memberNodes[m.id].to({ x: m.x, y: m.y, duration: 1.0, easing: Konva.Easings.EaseInOut });
       }
     });
 
-    if (is5DMode) {
-      sync5DPositions(true);
-    }
-
+    if (is5DMode) sync5DPositions(true);
     await new Promise(resolve => setTimeout(resolve, 1150));
   }
 
-  if (audioElement) {
-    audioElement.pause();
-  }
+  if (audioElement) audioElement.pause();
   isPlaying = false;
 }
 
@@ -2737,7 +2244,6 @@ document.getElementById('btnPlay').addEventListener('click', async () => {
     showPopup("Info Animasi", "Tambahkan minimal 2 Hitungan terlebih dahulu untuk memutar formasi.");
     return;
   }
-
   setStatus("Memutar...");
   await runFormationPlayback();
   setStatus("Selesai");
@@ -2751,21 +2257,12 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
   }
 
   setStatus("Merekam Full HD 1080p...");
-
   const videoW = 1920;
   const videoH = 1080;
   const recordCanvas = document.createElement('canvas');
   recordCanvas.width = videoW;
   recordCanvas.height = videoH;
   const ctx = recordCanvas.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  const prevPixelRatio = threeRenderer ? threeRenderer.getPixelRatio() : 1;
-  if (is5DMode && threeRenderer) {
-    threeRenderer.setPixelRatio(2.5);
-    threeRenderer.render(threeScene, threeCamera);
-  }
 
   const srcW = stage.width();
   const srcH = stage.height();
@@ -2774,7 +2271,6 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
   const drawCombinedFrame = () => {
     ctx.fillStyle = '#0b1324';
     ctx.fillRect(0, 0, videoW, videoH);
-
     const scale = Math.min((videoW - 80) / srcW, (videoH - 80) / srcH);
     const drawW = srcW * scale;
     const drawH = srcH * scale;
@@ -2793,81 +2289,32 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
   drawCombinedFrame();
 
   const videoStream = recordCanvas.captureStream(30);
-
-  if (audioElement) {
-    try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        audioSourceNode = audioCtx.createMediaElementSource(audioElement);
-        audioDestNode = audioCtx.createMediaStreamDestination();
-        audioSourceNode.connect(audioDestNode);
-        audioSourceNode.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
-      audioDestNode.stream.getAudioTracks().forEach(track => videoStream.addTrack(track));
-    } catch (e) {}
-  }
-
-  const candidates = [
-    { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
-    { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' }
-  ];
-
-  let selectedFormat = { mime: '', ext: 'webm' };
-  if (typeof MediaRecorder !== 'undefined') {
-    for (const item of candidates) {
-      if (MediaRecorder.isTypeSupported(item.mime)) {
-        selectedFormat = item;
-        break;
-      }
-    }
-  }
-
-  const recorderOptions = selectedFormat.mime
-    ? { mimeType: selectedFormat.mime, videoBitsPerSecond: 6000000 }
-    : { videoBitsPerSecond: 6000000 };
-
-  const recorder = new MediaRecorder(videoStream, recorderOptions);
+  const recorder = new MediaRecorder(videoStream, { videoBitsPerSecond: 6000000 });
   const chunks = [];
 
-  recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
-
+  recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
   recorder.onstop = () => {
     cancelAnimationFrame(animFrameId);
-    if (is5DMode && threeRenderer) {
-      threeRenderer.setPixelRatio(prevPixelRatio);
-    }
-    const finalMime = recorder.mimeType || selectedFormat.mime || 'video/webm';
-    const finalExt = finalMime.includes('mp4') ? 'mp4' : 'webm';
-    const blob = new Blob(chunks, { type: finalMime });
+    const blob = new Blob(chunks, { type: 'video/webm' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const fileName = (document.getElementById('formationName').value.trim() || `Formasi_${competitionMode}`).replace(/\s+/g, '_');
     a.href = url;
-    a.download = `${fileName}_HD.${finalExt}`;
+    a.download = `${fileName}_HD.webm`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
     setStatus("Video HD terunduh");
-    showPopup("Video HD Selesai", `Video berhasil diunduh (${fileName}_HD.${finalExt}).`);
   };
 
   recorder.start(200);
   await runFormationPlayback();
   await new Promise(r => setTimeout(r, 450));
-  if (recorder.state !== 'inactive') {
-    recorder.stop();
-  }
+  if (recorder.state !== 'inactive') recorder.stop();
 });
 
 // ============================================================================
-// BAGIAN 10: AUTO-SAVE & KONEKSI DATABASE GOOGLE APPS SCRIPT
+// BAGIAN 11: AUTO-SAVE & GOOGLE APPS SCRIPT
 // ============================================================================
 function setStatus(msg) {
   const el = document.getElementById('statusText');
@@ -2911,11 +2358,11 @@ function triggerAutoSave() {
       });
       const result = await response.json();
       if (result.status === "success") {
-        setStatus("Tersimpan otomatis ✓");
+        setStatus("Tersimpan otomatis");
         loadSavedFormations(true);
       }
     } catch (err) {
-      setStatus("Tersimpan lokal (Offline)");
+      setStatus("Tersimpan lokal");
     }
   }, 1200);
 }
@@ -2936,13 +2383,7 @@ document.getElementById('btnSave').addEventListener('click', async () => {
     });
     const result = await response.json();
     if (result.status === "success") {
-      try {
-        localStorage.setItem('paskibra_autosave_project', JSON.stringify({
-          nama,
-          dataJson: payloadData,
-          updatedAt: Date.now()
-        }));
-      } catch (e) {}
+      localStorage.setItem('paskibra_autosave_project', JSON.stringify({ nama, dataJson: payloadData, updatedAt: Date.now() }));
       setStatus("Tersimpan");
       showPopup("Berhasil", result.message);
       loadSavedFormations(true);
@@ -2969,9 +2410,7 @@ async function loadSavedFormations(keepSelection = false) {
         const opt = document.createElement('option');
         opt.value = index;
         opt.innerText = `${item.nama} (${item.tanggal})`;
-        if (keepSelection && item.nama === currentName) {
-          opt.selected = true;
-        }
+        if (keepSelection && item.nama === currentName) opt.selected = true;
         select.appendChild(opt);
       });
     }
@@ -3047,13 +2486,10 @@ document.getElementById('btnDeleteProject').addEventListener('click', async () =
     }
   } catch (err) {
     setStatus("Gagal");
-    showPopup("Koneksi Gagal", "Tidak dapat terhubung ke Google Sheets untuk menghapus project.");
+    showPopup("Koneksi Gagal", "Tidak dapat terhubung ke Google Sheets.");
   }
 });
 
-// ============================================================================
-// BAGIAN 11: INISIALISASI UTAMA SAAT HALAMAN DIMUAT (MEMULIHKAN PROYEK TERAKHIR)
-// ============================================================================
 window.addEventListener('DOMContentLoaded', () => {
   calculateCanvasDimensions();
 
@@ -3072,7 +2508,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   if (!restored) {
     modeStore.LKBB = {
-      scenes: [{ name: "Hitungan 1", members: createDefaultFormation('LKBB') }],
+      scenes: [{ name: "Hitungan 1", note: "", members: createDefaultFormation('LKBB') }],
       currentSceneIdx: 0
     };
     scenes = modeStore.LKBB.scenes;
