@@ -199,7 +199,7 @@ input[type="number"] {
   color: #f8fafc;
 }
 
-/* KARTU SOROT NAMA & CATATAN PER TITIK */
+/* KARTU SOROT ANGKA TITIK & NAMA PASUKAN */
 .member-inspector {
   width: 100%;
   max-width: 440px;
@@ -219,13 +219,21 @@ input[type="number"] {
   gap: 5px;
 }
 
-.inspector-badge {
-  background: #facc15;
-  color: #0f172a;
+.inspector-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #facc15;
+  white-space: nowrap;
+}
+
+.inspector-num-input {
+  width: 44px !important;
+  max-width: 44px !important;
+  text-align: center;
+  background: #0f172a !important;
+  color: #facc15 !important;
   font-weight: 800;
-  font-size: 0.68rem;
-  padding: 2px 6px;
-  border-radius: 4px;
+  border: 1px solid #facc15 !important;
 }
 
 .inspector-name-input {
