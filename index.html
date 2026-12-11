@@ -6,7 +6,7 @@
   <title>Paskibra Formation Designer 5D</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e293b">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
   <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -18,6 +18,9 @@
       <div class="actions">
         <input type="text" id="formationName" placeholder="Nama Formasi" />
         <button id="btnSave" class="btn primary">Simpan</button>
+        <button id="btnShareLink" class="btn teal small" title="Bagikan Link Formasi Ini ke Anggota">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Share
+        </button>
         <select id="savedList">
           <option value="">-- Muat --</option>
         </select>
@@ -44,14 +47,22 @@
 
       <div class="history-group">
         <div class="zoom-ui-group" title="Zoom Tampilan Layar">
-          <button id="btnZoomOut" class="btn secondary small">-</button>
+          <button id="btnZoomOut" class="btn secondary small" title="Perkecil">
+            <svg class="ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
           <span id="zoomLevelText" class="zoom-badge">100%</span>
-          <button id="btnZoomIn" class="btn secondary small">+</button>
+          <button id="btnZoomIn" class="btn secondary small" title="Perbesar">
+            <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
         <button id="btnToggleShape" class="btn secondary small" title="Ubah Bentuk Titik">Bentuk</button>
         <button id="btnToggle5D" class="btn indigo small" title="Simulasi 5D">5D</button>
-        <button id="btnUndo" class="btn secondary small" disabled title="Undo">?</button>
-        <button id="btnRedo" class="btn secondary small" disabled title="Redo">?</button>
+        <button id="btnUndo" class="btn secondary small" disabled title="Undo">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button id="btnRedo" class="btn secondary small" disabled title="Redo">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
       </div>
     </section>
 
@@ -122,19 +133,39 @@
         <button id="btnCenterFormation" class="btn secondary small">Ketengahkan</button>
       </div>
 
-      <!-- PANEL ARAH HADAP & LANGKAH -->
+      <!-- PANEL ARAH HADAP & LANGKAH (SEMUA IKON SVG RINGAN) -->
       <div class="direction-tools">
         <span class="dir-label">Arah:</span>
-        <button class="dir-btn" data-dir="atas">? Atas</button>
-        <button class="dir-btn" data-dir="bawah">? Bawah</button>
-        <button class="dir-btn" data-dir="kiri">? Kiri</button>
-        <button class="dir-btn" data-dir="kanan">? Kanan</button>
-        <button class="dir-btn" data-dir="serong_kiri">? Serong Kiri</button>
-        <button class="dir-btn" data-dir="serong_kanan">? Serong Kanan</button>
-        <button class="dir-btn maju" data-dir="maju">» Maju</button>
-        <button class="dir-btn mundur" data-dir="mundur">« Mundur</button>
-        <button class="dir-btn haluan" data-dir="haluan_kiri">? Haluan Kiri</button>
-        <button class="dir-btn haluan" data-dir="haluan_kanan">? Haluan Kanan</button>
+        <button class="dir-btn" data-dir="atas">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg> Atas
+        </button>
+        <button class="dir-btn" data-dir="bawah">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/></svg> Bawah
+        </button>
+        <button class="dir-btn" data-dir="kiri">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/></svg> Kiri
+        </button>
+        <button class="dir-btn" data-dir="kanan">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg> Kanan
+        </button>
+        <button class="dir-btn" data-dir="serong_kiri">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="17" y1="17" x2="7" y2="7"/><polyline points="7 16 7 7 16 7"/></svg> Serong Kiri
+        </button>
+        <button class="dir-btn" data-dir="serong_kanan">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg> Serong Kanan
+        </button>
+        <button class="dir-btn maju" data-dir="maju">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg> Maju
+        </button>
+        <button class="dir-btn mundur" data-dir="mundur">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg> Mundur
+        </button>
+        <button class="dir-btn haluan" data-dir="haluan_kiri">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Haluan Kiri
+        </button>
+        <button class="dir-btn haluan" data-dir="haluan_kanan">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Haluan Kanan
+        </button>
       </div>
 
       <!-- BILAH CATATAN ARAH JALAN FORMASI (PER HITUNGAN) -->
@@ -147,26 +178,38 @@
     <!-- PANEL TIMELINE HITUNGAN (SWIPE & GESER URUTAN) -->
     <footer class="timeline-panel">
       <div class="playback-controls">
-        <button id="btnPlay" class="btn play small">? Play</button>
+        <button id="btnPlay" class="btn play small">
+          <svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg> Play
+        </button>
         <button id="btnAddScene" class="btn add small">+ Hitungan</button>
         <button id="btnRenameScene" class="btn secondary small">Ubah Nama</button>
         <button id="btnDeleteScene" class="btn danger small">Hapus</button>
         <button id="btnRecordVoice" class="btn rose small">
           <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zm7 9a7 7 0 0 1-14 0m7 7v4m-4 0h8"/></svg> Suara
         </button>
-        <button id="btnAudio" class="btn purple small">? File</button>
-        <button id="btnExportVideo" class="btn teal small">? Video HD</button>
+        <button id="btnAudio" class="btn purple small">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> File
+        </button>
+        <button id="btnExportVideo" class="btn teal small">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Video HD
+        </button>
         <input type="file" id="audioInput" accept="audio/*" class="hidden">
         <span id="statusText" class="status">Siap</span>
       </div>
       <div id="audioBadge" class="audio-badge hidden">
         <span id="audioFileName">Audio aktif</span>
-        <button id="btnRemoveAudio" class="btn-remove-audio">?</button>
+        <button id="btnRemoveAudio" class="btn-remove-audio" title="Hapus Audio">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="timeline-swipe-row">
-        <button id="btnPrevScene" class="btn secondary small swipe-nav-btn" title="Hitungan Sebelumnya">?</button>
+        <button id="btnPrevScene" class="btn secondary small swipe-nav-btn" title="Hitungan Sebelumnya">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
         <div id="sceneList" class="scene-list" title="Geser atau seret kartu untuk mengurutkan hitungan"></div>
-        <button id="btnNextScene" class="btn secondary small swipe-nav-btn" title="Hitungan Berikutnya">?</button>
+        <button id="btnNextScene" class="btn secondary small swipe-nav-btn" title="Hitungan Berikutnya">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
       </div>
     </footer>
   </div>
@@ -223,7 +266,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
