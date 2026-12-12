@@ -133,6 +133,14 @@
         <button id="btnCenterFormation" class="btn secondary small">Ketengahkan</button>
       </div>
 
+      <div class="align-bar" style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
+        <span style="font-size:11px; color:#94a3b8; align-self:center; font-weight:600;">Sejajarkan:</span>
+        <button type="button" class="tool-btn align-btn" data-align="left" disabled>⇤ Kiri</button>
+        <button type="button" class="tool-btn align-btn" data-align="right" disabled>⇥ Kanan</button>
+        <button type="button" class="tool-btn align-btn" data-align="top" disabled>⤒ Atas</button>
+        <button type="button" class="tool-btn align-btn" data-align="bottom" disabled>⤓ Bawah</button>
+      </div>
+      
       <!-- PANEL ARAH HADAP & LANGKAH (SEMUA IKON SVG RINGAN) -->
       <div class="direction-tools">
         <span class="dir-label">Arah:</span>
@@ -266,7 +274,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=27"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
