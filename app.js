@@ -288,6 +288,25 @@ document.getElementById('btnRedo').addEventListener('click', () => {
   setStatus("Redo");
 });
 
+// Shortcut Keyboard: Ctrl+Z (Undo) & Ctrl+Y / Ctrl+Shift+Z (Redo)
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      const btnU = document.getElementById('btnUndo');
+      if (btnU && !btnU.disabled) btnU.click();
+    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      const btnR = document.getElementById('btnRedo');
+      if (btnR && !btnR.disabled) btnR.click();
+    }
+  }
+});
+
 function switchCompetitionMode(newMode) {
   if (competitionMode === newMode) return;
   modeStore[competitionMode] = { scenes, currentSceneIdx };
@@ -701,7 +720,7 @@ function toggleCustomMemberSelection(id) {
   }
 }
 
-// Fitur Sejajarkan Kiri, Kanan, Atas, Bawah untuk titik terpilih
+// Fitur Sejajarkan Cerdas (Titik klik ke-1 jadi patokan, titik depan/belakang tetap jaga jarak)
 function alignSelectedMembers(alignType) {
   const sceneData = scenes[currentSceneIdx];
   if (!sceneData || selectedMemberIds.length < 2) {
@@ -716,18 +735,52 @@ function alignSelectedMembers(alignType) {
   if (targets.length < 2) return;
   saveHistoryState();
 
-  if (alignType === 'left') {
-    const minX = Math.min(...targets.map(m => m.x));
-    targets.forEach(m => { m.x = minX; });
-  } else if (alignType === 'right') {
-    const maxX = Math.max(...targets.map(m => m.x));
-    targets.forEach(m => { m.x = maxX; });
-  } else if (alignType === 'top') {
-    const minY = Math.min(...targets.map(m => m.y));
-    targets.forEach(m => { m.y = minY; });
-  } else if (alignType === 'bottom') {
-    const maxY = Math.max(...targets.map(m => m.y));
-    targets.forEach(m => { m.y = maxY; });
+  // Titik pertama yang diklik menjadi jangkar patokan
+  const anchor = targets[0];
+  const minGap = Math.max(12, Math.round(getMemberRadius() * 1.9));
+
+  if (alignType === 'left' || alignType === 'right') {
+    // Sejajarkan vertikal (sumbu X), jaga jarak titik yang berada di sebelah kiri/kanan jangkar
+    const isLeft = alignType === 'left';
+    targets.forEach(m => {
+      if (m.id === anchor.id) return;
+      const dx = m.x - anchor.x;
+      if (isLeft) {
+        // Jika titik berada jauh di kiri jangkar (seperti titik 6), pertahankan jaraknya agar tidak dempet
+        if (dx < -minGap * 0.6) {
+          m.x = anchor.x + dx;
+        } else {
+          m.x = anchor.x;
+        }
+      } else {
+        // Jika titik berada jauh di kanan jangkar, pertahankan jaraknya
+        if (dx > minGap * 0.6) {
+          m.x = anchor.x + dx;
+        } else {
+          m.x = anchor.x;
+        }
+      }
+    });
+  } else if (alignType === 'top' || alignType === 'bottom') {
+    // Sejajarkan horizontal (sumbu Y), jaga jarak titik yang berada di depan/belakang jangkar
+    const isTop = alignType === 'top';
+    targets.forEach(m => {
+      if (m.id === anchor.id) return;
+      const dy = m.y - anchor.y;
+      if (isTop) {
+        if (dy < -minGap * 0.6) {
+          m.y = anchor.y + dy;
+        } else {
+          m.y = anchor.y;
+        }
+      } else {
+        if (dy > minGap * 0.6) {
+          m.y = anchor.y + dy;
+        } else {
+          m.y = anchor.y;
+        }
+      }
+    });
   }
 
   targets.forEach(m => {
@@ -745,7 +798,7 @@ function alignSelectedMembers(alignType) {
   triggerAutoSave();
 
   const labelMap = { left: 'Kiri', right: 'Kanan', top: 'Atas', bottom: 'Bawah' };
-  setStatus(`${targets.length} titik disejajarkan ke ${labelMap[alignType]}`);
+  setStatus(`${targets.length} titik disejajarkan ke ${labelMap[alignType]} (patokan: ${anchor.numLabel})`);
 }
 
 document.querySelectorAll('.align-btn[data-align]').forEach(btn => {
