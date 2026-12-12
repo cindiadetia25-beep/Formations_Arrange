@@ -2671,7 +2671,6 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
   }
 
   try {
-    // 1. Ukuran HD tetap (1280x720) yang stabil di semua encoder HP maupun PC
     const videoW = 1280;
     const videoH = 720;
     const recordCanvas = document.createElement('canvas');
@@ -2689,25 +2688,34 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     const offsetX = Math.round((videoW - drawW) / 2);
     const offsetY = Math.round((videoH - drawH) / 2);
 
-    let keepDrawing = true;
-    function compositeFrame() {
-      if (!keepDrawing) return;
+    // Fungsi gambar 1 frame secara eksplisit
+    const paintFrame = () => {
       rCtx.fillStyle = '#0f172a';
       rCtx.fillRect(0, 0, videoW, videoH);
-
       stage.getLayers().forEach(layer => {
         const nativeCanvas = layer.getCanvas()._canvas;
         if (nativeCanvas && nativeCanvas.width > 0 && nativeCanvas.height > 0) {
           rCtx.drawImage(nativeCanvas, offsetX, offsetY, drawW, drawH);
         }
       });
-      requestAnimationFrame(compositeFrame);
-    }
-    compositeFrame();
+    };
 
-    // 2. Pilih format MP4 yang didukung browser dengan fallback aman
+    // Siapkan Hitungan 1 dan gambar frame pertama SEBELUM MediaRecorder mulai
+    currentSceneIdx = 0;
+    renderScene(0, true);
+    paintFrame();
+
+    let keepDrawing = true;
+    function compositeLoop() {
+      if (!keepDrawing) return;
+      paintFrame();
+      requestAnimationFrame(compositeLoop);
+    }
+    compositeLoop();
+
+    // Pilih format yang paling stabil menghasilkan data di Chrome/Edge/Mobile
     const mimeCandidates = [
-      'video/mp4;codecs=avc1',
+      'video/mp4;codecs=avc1.42E01E',
       'video/mp4',
       'video/webm;codecs=vp9',
       'video/webm;codecs=vp8',
@@ -2719,69 +2727,81 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     }) || '';
 
     const stream = recordCanvas.captureStream(30);
+    const videoTrack = stream.getVideoTracks()[0];
+
     let mediaRecorder;
     try {
-      const opts = { videoBitsPerSecond: 5000000 };
+      const opts = { videoBitsPerSecond: 6000000 };
       if (selectedMime) opts.mimeType = selectedMime;
       mediaRecorder = new MediaRecorder(stream, opts);
     } catch (e) {
-      // Fallback tanpa opsi jika encoder menolak konfigurasi khusus
       mediaRecorder = new MediaRecorder(stream);
     }
 
     const actualMime = mediaRecorder.mimeType || selectedMime || 'video/mp4';
-    const isMp4 = actualMime.includes('mp4');
     const chunks = [];
 
     mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunks.push(e.data);
     };
 
-    mediaRecorder.onerror = (err) => {
-      keepDrawing = false;
-      console.error('MediaRecorder error:', err);
-      setStatus("Gagal merekam video pada perangkat ini.");
-    };
+    const stopAndDownload = () => new Promise((resolve) => {
+      mediaRecorder.onstop = () => {
+        keepDrawing = false;
+        if (chunks.length === 0) {
+          showPopup("Video Kosong", "Browser gagal menangkap frame kanvas. Coba gunakan browser Chrome versi terbaru.");
+          setStatus("Video kosong, coba ulangi.");
+          resolve();
+          return;
+        }
+        const blob = new Blob(chunks, { type: actualMime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const rawName = (document.getElementById('formationName')?.value || 'Formasi_Paskibra').trim();
+        const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    mediaRecorder.onstop = () => {
-      keepDrawing = false;
-      if (chunks.length === 0) {
-        setStatus("Video kosong, coba ulangi.");
-        return;
-      }
-      const blob = new Blob(chunks, { type: actualMime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const rawName = (document.getElementById('formationName')?.value || 'Formasi_Paskibra').trim();
-      const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+        // Simpan ekstensi .mp4 agar langsung terbaca di pemutar video HP/PC
+        a.href = url;
+        a.download = `${safeName}_HD.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-      a.href = url;
-      a.download = `${safeName}_HD.${isMp4 ? 'mp4' : 'webm'}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setStatus("Video HD (.mp4) selesai diunduh!");
+        resolve();
+      };
 
-      setStatus(`Video HD (${isMp4 ? 'MP4' : 'WEBM'}) selesai diunduh!`);
-    };
+      try {
+        if (mediaRecorder.state === 'recording') {
+          mediaRecorder.requestData();
+        }
+      } catch (e) {}
 
-    // 3. Mulai rekam & jalankan playback yang sama persis dengan tombol Play
+      setTimeout(() => {
+        if (mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        } else {
+          resolve();
+        }
+      }, 150);
+    });
+
+    // Mulai rekam dengan timeslice 100ms + paksa requestFrame jika didukung
     setStatus("Merekam video HD... Jangan tutup tab.");
-    mediaRecorder.start(200);
-
-    currentSceneIdx = 0;
-    renderScene(0, true);
-    await new Promise(r => setTimeout(r, 250));
-
-    await runFormationPlayback();
-
-    await new Promise(r => setTimeout(r, 400));
-    if (mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
+    mediaRecorder.start(100);
+    if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+      videoTrack.requestFrame();
     }
+
+    await new Promise(r => setTimeout(r, 300));
+    await runFormationPlayback();
+    await new Promise(r => setTimeout(r, 400));
+
+    await stopAndDownload();
   } catch (err) {
     console.error('Export video gagal:', err);
-    showPopup("Gagal Mengunduh Video", `Terjadi kendala saat membuat video: ${err.message || err}`);
+    showPopup("Gagal Mengunduh Video", `Terjadi kendala: ${err.message || err}`);
     setStatus("Download video gagal");
   }
 });
