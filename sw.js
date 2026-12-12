@@ -1,9 +1,9 @@
-const CACHE_NAME = 'paskibra-v31';
+const CACHE_NAME = 'paskibra-v33';
 const ASSETS = [
   './',
   './index.html',
   './style.css?v=25',
-  './app.js?v=31',
+  './app.js?v=33',
   './manifest.json'
 ];
 
