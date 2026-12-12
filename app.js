@@ -127,10 +127,10 @@ function ensureMemberDisplayFields(m, fallbackIndex = 1) {
 }
 
 // ============================================================================
-// BAGIAN 3: ZOOM LAYAR MENYELURUH
+// BAGIAN 3: ZOOM LAYAR MENYELURUH + CUBIT 2 JARI (PINCH-TO-ZOOM RINGAN)
 // ============================================================================
 function applyGlobalZoom(newScale) {
-  appZoomScale = Math.max(0.75, Math.min(1.45, Math.round(newScale * 100) / 100));
+  appZoomScale = Math.max(0.75, Math.min(1.8, Math.round(newScale * 100) / 100));
   const viewportEl = document.getElementById('appViewport');
   const badgeEl = document.getElementById('zoomLevelText');
 
@@ -156,6 +156,46 @@ document.getElementById('zoomLevelText').addEventListener('click', () => {
   applyGlobalZoom(1);
 });
 
+// Pinch-to-zoom ringan untuk layar sentuh HP
+(function setupLightweightPinchZoom() {
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  let pinchRafPending = false;
+  let nextPinchScale = 1;
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.hypot(dx, dy);
+      pinchStartScale = appZoomScale;
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && pinchStartDist > 10) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const currentDist = Math.hypot(dx, dy);
+      nextPinchScale = pinchStartScale * (currentDist / pinchStartDist);
+
+      if (!pinchRafPending) {
+        pinchRafPending = true;
+        requestAnimationFrame(() => {
+          applyGlobalZoom(nextPinchScale);
+          pinchRafPending = false;
+        });
+      }
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) {
+      pinchStartDist = 0;
+    }
+  }, { passive: true });
+})();
+
 // ============================================================================
 // BAGIAN 4: CUSTOM POP-UP MODAL
 // ============================================================================
@@ -175,8 +215,16 @@ function showPopup(title, message, options = {}) {
 
     if (options.isPrompt) {
       inputEl.classList.remove('hidden');
+      if (options.noMaxLength) {
+        inputEl.removeAttribute('maxlength');
+      } else {
+        inputEl.setAttribute('maxlength', '18');
+      }
       inputEl.value = options.defaultValue || '';
-      setTimeout(() => inputEl.focus(), 50);
+      setTimeout(() => {
+        inputEl.focus();
+        inputEl.select();
+      }, 50);
     } else {
       inputEl.classList.add('hidden');
     }
@@ -431,7 +479,7 @@ document.getElementById('btnApplyFieldColor').addEventListener('click', () => {
 });
 
 // ============================================================================
-// BAGIAN 7: PASUKAN 2D, BLOK LANGSUNG, ANGKA TITIK & NAMA SOROTAN
+// BAGIAN 7: PASUKAN 2D, BLOK LANGSUNG, SEJAJARKAN & SOROTAN NON-HALANG
 // ============================================================================
 function getDefaultUniform(isDanton) {
   return isDanton
@@ -610,9 +658,16 @@ function setSelectedMembers(ids) {
   selectedMemberIds = ids;
   document.getElementById('btnDeleteSelected').disabled = ids.length === 0;
   document.getElementById('btnRenameMember').disabled = ids.length !== 1;
+  document.querySelectorAll('.align-btn').forEach(btn => {
+    btn.disabled = ids.length < 2;
+  });
+
   if (btnSelectBoxEl) {
     btnSelectBoxEl.classList.toggle('active-mode', ids.length > 0);
   }
+
+  // Balon nama (hoverTag) hanya tampil jika TEPAT 1 titik dipilih agar tidak menghalangi klik banyak titik
+  const showSingleBalloon = ids.length === 1;
 
   Object.keys(memberNodes).forEach(key => {
     const isSel = ids.includes(key);
@@ -623,7 +678,7 @@ function setSelectedMembers(ids) {
       mainShape.strokeWidth(isSel ? 2.5 : 1.5);
     }
     if (tagBg) {
-      tagBg.visible(isSel);
+      tagBg.visible(isSel && showSingleBalloon);
     }
   });
   troopLayer.batchDraw();
@@ -642,9 +697,62 @@ function toggleCustomMemberSelection(id) {
     setSelectedMembers([...selectedMemberIds, id]);
   }
   if (selectedMemberIds.length > 1) {
-    setStatus(`${selectedMemberIds.length} titik dipilih`);
+    setStatus(`${selectedMemberIds.length} titik dipilih (siap disejajarkan)`);
   }
 }
+
+// Fitur Sejajarkan Kiri, Kanan, Atas, Bawah untuk titik terpilih
+function alignSelectedMembers(alignType) {
+  const sceneData = scenes[currentSceneIdx];
+  if (!sceneData || selectedMemberIds.length < 2) {
+    setStatus("Pilih minimal 2 titik untuk disejajarkan");
+    return;
+  }
+
+  const targets = selectedMemberIds
+    .map(id => sceneData.members.find(m => m.id === id))
+    .filter(Boolean);
+
+  if (targets.length < 2) return;
+  saveHistoryState();
+
+  if (alignType === 'left') {
+    const minX = Math.min(...targets.map(m => m.x));
+    targets.forEach(m => { m.x = minX; });
+  } else if (alignType === 'right') {
+    const maxX = Math.max(...targets.map(m => m.x));
+    targets.forEach(m => { m.x = maxX; });
+  } else if (alignType === 'top') {
+    const minY = Math.min(...targets.map(m => m.y));
+    targets.forEach(m => { m.y = minY; });
+  } else if (alignType === 'bottom') {
+    const maxY = Math.max(...targets.map(m => m.y));
+    targets.forEach(m => { m.y = maxY; });
+  }
+
+  targets.forEach(m => {
+    const node = memberNodes[m.id];
+    if (node) {
+      node.to({ x: m.x, y: m.y, duration: 0.2 });
+    }
+  });
+  troopLayer.batchDraw();
+
+  if (is5DMode) {
+    sync5DPositions(true);
+    triggerHaptic5D(15);
+  }
+  triggerAutoSave();
+
+  const labelMap = { left: 'Kiri', right: 'Kanan', top: 'Atas', bottom: 'Bawah' };
+  setStatus(`${targets.length} titik disejajarkan ke ${labelMap[alignType]}`);
+}
+
+document.querySelectorAll('.align-btn[data-align]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    alignSelectedMembers(btn.getAttribute('data-align'));
+  });
+});
 
 let selStartX = 0;
 let selStartY = 0;
@@ -824,7 +932,7 @@ function buildMemberNode(m, r, memberIdx = 0) {
   const hoverLabel = new Konva.Label({
     name: 'hoverTag',
     y: -r - 4,
-    visible: selectedMemberIds.includes(m.id),
+    visible: selectedMemberIds.length === 1 && selectedMemberIds[0] === m.id,
     listening: false
   });
   hoverLabel.add(new Konva.Tag({
@@ -1284,7 +1392,7 @@ if (btnCenterEl) {
 }
 
 // ============================================================================
-// BAGIAN 8: MODE SIMULASI 5D + BLOK LANGSUNG & SOROTAN KHUSUS NAMA
+// BAGIAN 8: MODE SIMULASI 5D + BLOK LANGSUNG & SOROTAN NON-HALANG
 // ============================================================================
 function triggerHaptic5D(ms = 16) {
   if (navigator.vibrate) {
@@ -1724,7 +1832,7 @@ function create5DHumanFigure(member) {
 
   const nameText = member.note ? `${member.label} : ${member.note}` : member.label;
   const nameSprite = create5DNameplateSprite(nameText);
-  nameSprite.visible = selectedMemberIds.includes(member.id);
+  nameSprite.visible = selectedMemberIds.length === 1 && selectedMemberIds[0] === member.id;
   group.add(nameSprite);
 
   const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.14, 12), bottomMat);
@@ -1848,13 +1956,15 @@ function create5DHumanFigure(member) {
 
 function update5DSelectionHighlight() {
   const sceneData = scenes[currentSceneIdx];
+  const showSingleSprite = selectedMemberIds.length === 1;
+
   Object.entries(threeMembers).forEach(([id, fig]) => {
     const isSel = selectedMemberIds.includes(id);
     if (fig.userData.selRing) fig.userData.selRing.visible = isSel;
 
     if (fig.userData.nameSprite) {
       fig.remove(fig.userData.nameSprite);
-      if (isSel && sceneData) {
+      if (isSel && showSingleSprite && sceneData) {
         const m = sceneData.members.find(item => item.id === id);
         if (m) {
           const textStr = m.note ? `${m.label} : ${m.note}` : m.label;
@@ -2416,14 +2526,13 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
 });
 
 // ============================================================================
-// BAGIAN 11: SHARE LINK FORMASI TUNGGAL, AUTO-SAVE & GOOGLE APPS SCRIPT
+// BAGIAN 11: SHARE LINK FORMASI TUNGGAL (RINGKAS & ANTI GAGAL DI ANDROID)
 // ============================================================================
 function setStatus(msg) {
   const el = document.getElementById('statusText');
   if (el) el.innerText = msg;
 }
 
-// Encode / Decode Formasi Tunggal ke Tautan URL Ringkas (UTF-8 aman)
 function encodeSharePayload(obj) {
   const jsonStr = JSON.stringify(obj);
   const bytes = new TextEncoder().encode(jsonStr);
@@ -2447,29 +2556,38 @@ function decodeSharePayload(encoded) {
 
 function buildSingleFormationShareData() {
   const nama = document.getElementById('formationName').value.trim() || `Formasi ${competitionMode}`;
-  // Hanya mengemas formasi yang sedang dibuka saja (tidak seluruh daftar proyek)
-  const compactScenes = scenes.map(sc => ({
-    name: sc.name,
-    note: sc.note || '',
-    members: sc.members.map(m => {
-      const item = {
-        id: m.id,
-        numLabel: m.numLabel,
-        label: m.label,
-        x: Math.round(m.x),
-        y: Math.round(m.y),
-        facing: Number((m.facing || 0).toFixed(3))
-      };
-      if (m.note) item.note = m.note;
-      if (m.color) item.color = m.color;
-      if (m.uniform) item.uniform = m.uniform;
-      if (m.customFacing) item.customFacing = true;
-      return item;
-    })
-  }));
+  const defDantonUni = getDefaultUniform(true);
+  const defTroopUni = getDefaultUniform(false);
+
+  const compactScenes = scenes.map(sc => {
+    const membersArr = sc.members.map(m => {
+      const defUni = m.id === 'D' ? defDantonUni : defTroopUni;
+      const isCustomUni = m.uniform && (
+        m.uniform.cap !== defUni.cap ||
+        m.uniform.top !== defUni.top ||
+        m.uniform.bottom !== defUni.bottom ||
+        m.uniform.boots !== defUni.boots
+      );
+      const isDefaultLabel = (m.id === 'D' && m.label === 'Danton') || (m.label === `Pasukan ${m.numLabel}`);
+
+      const row = [
+        m.id,
+        m.numLabel || '',
+        Math.round(m.x),
+        Math.round(m.y),
+        Number((m.facing || 0).toFixed(2)),
+        isDefaultLabel ? '' : m.label,
+        m.note || ''
+      ];
+      if (isCustomUni) row.push(m.uniform);
+      return row;
+    });
+
+    return [sc.name, sc.note || '', membersArr];
+  });
 
   return {
-    v: 1,
+    v: 2,
     n: nama,
     m: competitionMode,
     l: fieldMetersL,
@@ -2479,38 +2597,95 @@ function buildSingleFormationShareData() {
   };
 }
 
-document.getElementById('btnShareLink').addEventListener('click', async () => {
-  try {
-    const shareObj = buildSingleFormationShareData();
-    const token = encodeSharePayload(shareObj);
-    const baseUrl = window.location.origin + window.location.pathname;
-    const shareUrl = `${baseUrl}?share=${token}`;
+function expandSharedScenes(rawScenes) {
+  if (!Array.isArray(rawScenes)) return [];
+  return rawScenes.map(sc => {
+    if (!Array.isArray(sc)) return sc;
+    const [scName, scNote, membersArr] = sc;
+    const members = (membersArr || []).map((row, idx) => {
+      const [id, numLabel, x, y, facing, customLabel, note, customUni] = row;
+      const isDanton = id === 'D';
+      const numStr = numLabel || (isDanton ? 'D' : String(idx + 1));
+      const uni = customUni || getDefaultUniform(isDanton);
+      return {
+        id,
+        numLabel: numStr,
+        label: customLabel || (isDanton ? 'Danton' : `Pasukan ${numStr}`),
+        note: note || '',
+        color: isDanton ? '#ef4444' : uni.top,
+        uniform: uni,
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        facing: Number(facing) || 0,
+        customFacing: true
+      };
+    });
+    return { name: scName || 'Hitungan', note: scNote || '', members };
+  });
+}
 
-    if (navigator.share) {
+function fallbackCopyTextToClipboard(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch (e) {}
+  document.body.removeChild(ta);
+  return copied;
+}
+
+document.getElementById('btnShareLink').addEventListener('click', async () => {
+  const shareObj = buildSingleFormationShareData();
+  const token = encodeSharePayload(shareObj);
+  const baseUrl = window.location.origin + window.location.pathname;
+  const shareUrl = `${baseUrl}?share=${token}`;
+
+  if (navigator.share) {
+    try {
       await navigator.share({
-        title: `Formasi Paskibra: ${shareObj.n}`,
-        text: `Buka formasi "${shareObj.n}" (${shareObj.m} - ${shareObj.s.length} Hitungan):`,
+        title: `Formasi: ${shareObj.n}`,
+        text: `Formasi "${shareObj.n}" (${shareObj.m}):`,
         url: shareUrl
       });
       setStatus("Link formasi dibagikan");
       return;
-    }
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(shareUrl);
-      setStatus("Link tersalin");
-      showPopup("Link Formasi Siap", `Tautan khusus untuk formasi "${shareObj.n}" telah disalin. Saat dibuka anggota, hanya formasi ini saja yang tampil.`);
-    } else {
-      await showPopup("Salin Link Formasi", "Salin tautan di bawah ini untuk dibagikan ke anggota:", {
-        isPrompt: true,
-        defaultValue: shareUrl
-      });
-    }
-  } catch (err) {
-    if (err && err.name !== 'AbortError') {
-      showPopup("Gagal Membagikan", "Tidak dapat membuat tautan formasi.");
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
     }
   }
+
+  let copied = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      copied = true;
+    } catch (e) {}
+  }
+  if (!copied) {
+    copied = fallbackCopyTextToClipboard(shareUrl);
+  }
+
+  if (copied) {
+    setStatus("Link tersalin");
+    showPopup(
+      "Link Formasi Tersalin",
+      `Tautan khusus formasi "${shareObj.n}" sudah disalin ke clipboard. Tempel (Paste) dan kirim ke grup anggota.`
+    );
+    return;
+  }
+
+  await showPopup(
+    "Salin Link Formasi",
+    "Tekan & salin tautan di bawah ini untuk dikirim ke anggota:",
+    { isPrompt: true, noMaxLength: true, defaultValue: shareUrl }
+  );
 });
 
 let autoSaveTimer = null;
@@ -2527,7 +2702,6 @@ function buildCurrentProjectPayload() {
 }
 
 function triggerAutoSave() {
-  // Jangan menimpa simpanan utama pemilik jika sedang membuka link kiriman orang lain
   if (isSharedViewMode) return;
 
   const nama = document.getElementById('formationName').value.trim();
@@ -2690,13 +2864,13 @@ document.getElementById('btnDeleteProject').addEventListener('click', async () =
 window.addEventListener('DOMContentLoaded', () => {
   calculateCanvasDimensions();
 
-  // Cek apakah dibuka dari tautan Share khusus formasi tunggal (?share=...)
   const urlParams = new URLSearchParams(window.location.search);
   const shareToken = urlParams.get('share');
   if (shareToken) {
     try {
       const shared = decodeSharePayload(shareToken);
-      if (shared && Array.isArray(shared.s) && shared.s.length > 0) {
+      const parsedScenes = expandSharedScenes(shared && shared.s);
+      if (shared && parsedScenes.length > 0) {
         isSharedViewMode = true;
         competitionMode = shared.m || 'LKBB';
         if (shared.l) {
@@ -2712,7 +2886,6 @@ window.addEventListener('DOMContentLoaded', () => {
           threeCourtTexture = null;
         }
 
-        // Sembunyikan daftar seluruh project & tombol hapus cloud agar hanya formasi kiriman saja yang tampil
         document.getElementById('savedList').classList.add('hidden');
         document.getElementById('btnDeleteProject').classList.add('hidden');
 
@@ -2721,8 +2894,8 @@ window.addEventListener('DOMContentLoaded', () => {
         document.getElementById('btnModeLKBB').classList.toggle('active', competitionMode === 'LKBB');
         document.getElementById('btnModeRukibra').classList.toggle('active', competitionMode === 'RUKIBRA');
 
-        modeStore[competitionMode] = { scenes: shared.s, currentSceneIdx: 0 };
-        scenes = shared.s;
+        modeStore[competitionMode] = { scenes: parsedScenes, currentSceneIdx: 0 };
+        scenes = parsedScenes;
         currentSceneIdx = 0;
 
         setSelectedMembers([]);
@@ -2732,9 +2905,7 @@ window.addEventListener('DOMContentLoaded', () => {
         setStatus(`Formasi kiriman: ${shared.n || 'Aktif'}`);
         return;
       }
-    } catch (e) {
-      // Abaikan jika token rusak dan lanjutkan muat normal
-    }
+    } catch (e) {}
   }
 
   let restored = false;
