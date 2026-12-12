@@ -2670,108 +2670,121 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     return;
   }
 
-  // 1. Prioritas format MP4 (H.264) agar mulus di HP/PC dan tajam
-  const mimeCandidates = [
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-    'video/mp4;codecs=avc1',
-    'video/mp4',
-    'video/webm;codecs=h264',
-    'video/webm;codecs=vp9',
-    'video/webm'
-  ];
-  const selectedMime = mimeCandidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
-  const isMp4 = selectedMime.includes('mp4');
+  try {
+    // 1. Ukuran HD tetap (1280x720) yang stabil di semua encoder HP maupun PC
+    const videoW = 1280;
+    const videoH = 720;
+    const recordCanvas = document.createElement('canvas');
+    recordCanvas.width = videoW;
+    recordCanvas.height = videoH;
+    const rCtx = recordCanvas.getContext('2d');
+    rCtx.imageSmoothingEnabled = true;
+    rCtx.imageSmoothingQuality = 'high';
 
-  // 2. Naikkan resolusi layer Konva 2x (HD) selama proses rekam
-  const prevPixelRatio = stage.getLayers()[0]?.getCanvas().getPixelRatio() || 1;
-  stage.getLayers().forEach(layer => {
-    layer.getCanvas().setPixelRatio(2);
-    layer.batchDraw();
-  });
+    const srcW = stage.width();
+    const srcH = stage.height();
+    const scale = Math.min((videoW - 60) / srcW, (videoH - 60) / srcH);
+    const drawW = Math.round(srcW * scale);
+    const drawH = Math.round(srcH * scale);
+    const offsetX = Math.round((videoW - drawW) / 2);
+    const offsetY = Math.round((videoH - drawH) / 2);
 
-  const recordCanvas = document.createElement('canvas');
-  recordCanvas.width = stage.width() * 2;
-  recordCanvas.height = stage.height() * 2;
-  const rCtx = recordCanvas.getContext('2d');
-  rCtx.imageSmoothingEnabled = true;
-  rCtx.imageSmoothingQuality = 'high';
+    let keepDrawing = true;
+    function compositeFrame() {
+      if (!keepDrawing) return;
+      rCtx.fillStyle = '#0f172a';
+      rCtx.fillRect(0, 0, videoW, videoH);
 
-  let keepDrawing = true;
-  function compositeFrame() {
-    if (!keepDrawing) return;
-    rCtx.fillStyle = '#0f172a';
-    rCtx.fillRect(0, 0, recordCanvas.width, recordCanvas.height);
+      stage.getLayers().forEach(layer => {
+        const nativeCanvas = layer.getCanvas()._canvas;
+        if (nativeCanvas && nativeCanvas.width > 0 && nativeCanvas.height > 0) {
+          rCtx.drawImage(nativeCanvas, offsetX, offsetY, drawW, drawH);
+        }
+      });
+      requestAnimationFrame(compositeFrame);
+    }
+    compositeFrame();
 
-    stage.getLayers().forEach(layer => {
-      const nativeCanvas = layer.getCanvas()._canvas;
-      if (nativeCanvas) {
-        rCtx.drawImage(nativeCanvas, 0, 0, recordCanvas.width, recordCanvas.height);
-      }
-    });
-    requestAnimationFrame(compositeFrame);
-  }
-  compositeFrame();
+    // 2. Pilih format MP4 yang didukung browser dengan fallback aman
+    const mimeCandidates = [
+      'video/mp4;codecs=avc1',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
+    const selectedMime = mimeCandidates.find(type => {
+      try { return typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type); }
+      catch (e) { return false; }
+    }) || '';
 
-  // 3. Rekam 60 FPS dengan bitrate 8 Mbps agar halus & jernih
-  const stream = recordCanvas.captureStream(60);
-  if (typeof audioElement !== 'undefined' && audioElement && audioElement.src) {
+    const stream = recordCanvas.captureStream(30);
+    let mediaRecorder;
     try {
-      const audioStream = audioElement.captureStream ? audioElement.captureStream() : null;
-      if (audioStream) {
-        audioStream.getAudioTracks().forEach(track => stream.addTrack(track));
+      const opts = { videoBitsPerSecond: 5000000 };
+      if (selectedMime) opts.mimeType = selectedMime;
+      mediaRecorder = new MediaRecorder(stream, opts);
+    } catch (e) {
+      // Fallback tanpa opsi jika encoder menolak konfigurasi khusus
+      mediaRecorder = new MediaRecorder(stream);
+    }
+
+    const actualMime = mediaRecorder.mimeType || selectedMime || 'video/mp4';
+    const isMp4 = actualMime.includes('mp4');
+    const chunks = [];
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    mediaRecorder.onerror = (err) => {
+      keepDrawing = false;
+      console.error('MediaRecorder error:', err);
+      setStatus("Gagal merekam video pada perangkat ini.");
+    };
+
+    mediaRecorder.onstop = () => {
+      keepDrawing = false;
+      if (chunks.length === 0) {
+        setStatus("Video kosong, coba ulangi.");
+        return;
       }
-    } catch (e) {}
-  }
+      const blob = new Blob(chunks, { type: actualMime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const rawName = (document.getElementById('formationName')?.value || 'Formasi_Paskibra').trim();
+      const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  const recorderOptions = { videoBitsPerSecond: 8000000 };
-  if (selectedMime) recorderOptions.mimeType = selectedMime;
+      a.href = url;
+      a.download = `${safeName}_HD.${isMp4 ? 'mp4' : 'webm'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-  const mediaRecorder = new MediaRecorder(stream, recorderOptions);
-  const chunks = [];
+      setStatus(`Video HD (${isMp4 ? 'MP4' : 'WEBM'}) selesai diunduh!`);
+    };
 
-  mediaRecorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
+    // 3. Mulai rekam & jalankan playback yang sama persis dengan tombol Play
+    setStatus("Merekam video HD... Jangan tutup tab.");
+    mediaRecorder.start(200);
 
-  mediaRecorder.onstop = () => {
-    keepDrawing = false;
-    stage.getLayers().forEach(layer => {
-      layer.getCanvas().setPixelRatio(prevPixelRatio);
-      layer.batchDraw();
-    });
+    currentSceneIdx = 0;
+    renderScene(0, true);
+    await new Promise(r => setTimeout(r, 250));
 
-    const blob = new Blob(chunks, { type: selectedMime || 'video/mp4' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const rawName = (document.getElementById('formationName')?.value || 'Formasi_Paskibra').trim();
-    const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    await runFormationPlayback();
 
-    a.href = url;
-    a.download = `${safeName}_HD.${isMp4 ? 'mp4' : 'webm'}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 3000);
-
-    setStatus(`Video HD (${isMp4 ? 'MP4' : 'WEBM'}) selesai diunduh!`);
-  };
-
-  // 4. Jalankan fungsi playback utama (sama persis dengan tombol Play)
-  setStatus("Merekam video HD 60fps... Jangan tutup tab.");
-  mediaRecorder.start(100);
-
-  currentSceneIdx = 0;
-  renderScene(0, true);
-  await new Promise(r => setTimeout(r, 250));
-
-  await runFormationPlayback();
-
-  await new Promise(r => setTimeout(r, 400));
-  if (mediaRecorder.state !== 'inactive') {
-    mediaRecorder.stop();
+    await new Promise(r => setTimeout(r, 400));
+    if (mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+  } catch (err) {
+    console.error('Export video gagal:', err);
+    showPopup("Gagal Mengunduh Video", `Terjadi kendala saat membuat video: ${err.message || err}`);
+    setStatus("Download video gagal");
   }
 });
-
 // ============================================================================
 // BAGIAN 11: SHARE LINK FORMASI TUNGGAL (RINGKAS & ANTI GAGAL DI ANDROID)
 // ============================================================================
