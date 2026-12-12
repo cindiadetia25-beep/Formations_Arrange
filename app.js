@@ -2670,6 +2670,14 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     return;
   }
 
+  // Simpan kecepatan playback awal lalu percepat sementara agar proses rekam & download cepat
+  const speedSlider = document.getElementById('playbackSpeed') || document.getElementById('speedRange');
+  const originalSpeed = speedSlider ? speedSlider.value : null;
+  if (speedSlider) {
+    speedSlider.value = Math.min(Number(speedSlider.max) || 3, (Number(originalSpeed) || 1) * 1.8);
+    speedSlider.dispatchEvent(new Event('input'));
+  }
+
   try {
     const videoW = 1280;
     const videoH = 720;
@@ -2688,19 +2696,35 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     const offsetX = Math.round((videoW - drawW) / 2);
     const offsetY = Math.round((videoH - drawH) / 2);
 
-    // Fungsi gambar 1 frame secara eksplisit
+    // Otomatis rekam tampilan 5D jika mode 5D aktif, atau tampilan 2D jika mode 2D aktif
     const paintFrame = () => {
       rCtx.fillStyle = '#0f172a';
       rCtx.fillRect(0, 0, videoW, videoH);
-      stage.getLayers().forEach(layer => {
-        const nativeCanvas = layer.getCanvas()._canvas;
-        if (nativeCanvas && nativeCanvas.width > 0 && nativeCanvas.height > 0) {
-          rCtx.drawImage(nativeCanvas, offsetX, offsetY, drawW, drawH);
+
+      if (typeof is5DMode !== 'undefined' && is5DMode && typeof threeRenderer !== 'undefined' && threeRenderer && threeRenderer.domElement) {
+        if (typeof threeScene !== 'undefined' && typeof threeCamera !== 'undefined') {
+          threeRenderer.render(threeScene, threeCamera);
         }
-      });
+        const glCanvas = threeRenderer.domElement;
+        if (glCanvas.width > 0 && glCanvas.height > 0) {
+          const s5 = Math.min((videoW - 40) / glCanvas.width, (videoH - 40) / glCanvas.height);
+          const w5 = Math.round(glCanvas.width * s5);
+          const h5 = Math.round(glCanvas.height * s5);
+          const x5 = Math.round((videoW - w5) / 2);
+          const y5 = Math.round((videoH - h5) / 2);
+          rCtx.drawImage(glCanvas, x5, y5, w5, h5);
+        }
+      } else {
+        stage.getLayers().forEach(layer => {
+          const nativeCanvas = layer.getCanvas()._canvas;
+          if (nativeCanvas && nativeCanvas.width > 0 && nativeCanvas.height > 0) {
+            rCtx.drawImage(nativeCanvas, offsetX, offsetY, drawW, drawH);
+          }
+        });
+      }
     };
 
-    // Siapkan Hitungan 1 dan gambar frame pertama SEBELUM MediaRecorder mulai
+    // Siapkan Hitungan 1 dan lukis frame awal sebelum encoder mulai
     currentSceneIdx = 0;
     renderScene(0, true);
     paintFrame();
@@ -2713,7 +2737,6 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
     }
     compositeLoop();
 
-    // Pilih format yang paling stabil menghasilkan data di Chrome/Edge/Mobile
     const mimeCandidates = [
       'video/mp4;codecs=avc1.42E01E',
       'video/mp4',
@@ -2749,7 +2772,7 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
       mediaRecorder.onstop = () => {
         keepDrawing = false;
         if (chunks.length === 0) {
-          showPopup("Video Kosong", "Browser gagal menangkap frame kanvas. Coba gunakan browser Chrome versi terbaru.");
+          showPopup("Video Kosong", "Browser gagal menangkap frame kanvas. Coba gunakan Chrome versi terbaru.");
           setStatus("Video kosong, coba ulangi.");
           resolve();
           return;
@@ -2759,23 +2782,21 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
         const a = document.createElement('a');
         const rawName = (document.getElementById('formationName')?.value || 'Formasi_Paskibra').trim();
         const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const modeTag = (typeof is5DMode !== 'undefined' && is5DMode) ? '5D' : '2D';
 
-        // Simpan ekstensi .mp4 agar langsung terbaca di pemutar video HP/PC
         a.href = url;
-        a.download = `${safeName}_HD.mp4`;
+        a.download = `${safeName}_${modeTag}_HD.mp4`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-        setStatus("Video HD (.mp4) selesai diunduh!");
+        setStatus(`Video ${modeTag} HD (.mp4) selesai diunduh!`);
         resolve();
       };
 
       try {
-        if (mediaRecorder.state === 'recording') {
-          mediaRecorder.requestData();
-        }
+        if (mediaRecorder.state === 'recording') mediaRecorder.requestData();
       } catch (e) {}
 
       setTimeout(() => {
@@ -2784,25 +2805,31 @@ document.getElementById('btnExportVideo').addEventListener('click', async () => 
         } else {
           resolve();
         }
-      }, 150);
+      }, 120);
     });
 
-    // Mulai rekam dengan timeslice 100ms + paksa requestFrame jika didukung
-    setStatus("Merekam video HD... Jangan tutup tab.");
+    const modeLabel = (typeof is5DMode !== 'undefined' && is5DMode) ? '5D' : '2D';
+    setStatus(`Memproses & mengunduh video ${modeLabel} HD...`);
     mediaRecorder.start(100);
     if (videoTrack && typeof videoTrack.requestFrame === 'function') {
       videoTrack.requestFrame();
     }
 
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, 150));
     await runFormationPlayback();
-    await new Promise(r => setTimeout(r, 400));
+    await new Promise(r => setTimeout(r, 200));
 
     await stopAndDownload();
   } catch (err) {
     console.error('Export video gagal:', err);
     showPopup("Gagal Mengunduh Video", `Terjadi kendala: ${err.message || err}`);
     setStatus("Download video gagal");
+  } finally {
+    // Kembalikan kecepatan playback ke pengaturan semula
+    if (speedSlider && originalSpeed !== null) {
+      speedSlider.value = originalSpeed;
+      speedSlider.dispatchEvent(new Event('input'));
+    }
   }
 });
 // ============================================================================
