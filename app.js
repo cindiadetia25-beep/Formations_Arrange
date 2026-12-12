@@ -362,6 +362,9 @@ function updateFieldLabel() {
 }
 
 function calculateCanvasDimensions() {
+  const prevW = fieldW;
+  const prevH = fieldH;
+
   const winW = window.innerWidth || 360;
   const winH = window.innerHeight || 640;
 
@@ -377,6 +380,27 @@ function calculateCanvasDimensions() {
     fieldH = Math.round(maxW / ratio);
   }
 
+  // Skalakan koordinat semua titik secara proporsional saat ukuran layar HP <-> PC berubah
+  if (prevW > 0 && prevH > 0 && (prevW !== fieldW || prevH !== fieldH)) {
+    const scaleX = fieldW / prevW;
+    const scaleY = fieldH / prevH;
+
+    const scaleSceneList = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach(sc => {
+        if (!sc || !Array.isArray(sc.members)) return;
+        sc.members.forEach(m => {
+          m.x = Math.round(m.x * scaleX);
+          m.y = Math.round(m.y * scaleY);
+        });
+      });
+    };
+
+    scaleSceneList(scenes);
+    if (modeStore.LKBB && modeStore.LKBB.scenes !== scenes) scaleSceneList(modeStore.LKBB.scenes);
+    if (modeStore.RUKIBRA && modeStore.RUKIBRA.scenes !== scenes) scaleSceneList(modeStore.RUKIBRA.scenes);
+  }
+
   stage.width(fieldW);
   stage.height(fieldH + DANTON_AREA_H);
   updateFieldLabel();
@@ -384,6 +408,16 @@ function calculateCanvasDimensions() {
 
   if (is5DMode) resize5DView();
 }
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    calculateCanvasDimensions();
+    rebuildCanvas();
+    if (is5DMode) rebuild5DFieldAndTroops();
+  }, 150);
+});
 
 function drawFieldGrid() {
   bgLayer.destroyChildren();
@@ -2538,6 +2572,53 @@ document.getElementById('btnDeleteScene').addEventListener('click', async () => 
   setStatus(`${targetName} dihapus`);
 });
 
+document.getElementById('btnResetCurrentScene').addEventListener('click', async () => {
+  if (isPlaying) return;
+  const activeScene = scenes[currentSceneIdx];
+  if (!activeScene) return;
+
+  const ok = await showPopup(
+    `Reset ${activeScene.name}`,
+    `Kembalikan posisi pasukan pada "${activeScene.name}" saja ke formasi awal? Hitungan lain tidak akan berubah.`,
+    { isConfirm: true }
+  );
+  if (!ok) return;
+
+  saveHistoryState();
+  const defaultMembers = createDefaultFormation(competitionMode);
+
+  if (selectedMemberIds.length > 0) {
+    // Jika ada titik yang sedang dipilih/diblok, reset titik tersebut saja di hitungan ini
+    selectedMemberIds.forEach(id => {
+      const target = activeScene.members.find(m => m.id === id);
+      const defItem = defaultMembers.find(d => d.id === id);
+      if (target && defItem) {
+        target.x = defItem.x;
+        target.y = defItem.y;
+        target.facing = defItem.facing;
+        target.customFacing = false;
+      }
+    });
+    setStatus(`${selectedMemberIds.length} titik di ${activeScene.name} direset`);
+  } else {
+    // Reset seluruh posisi pasukan khusus pada hitungan yang sedang dibuka saja
+    activeScene.members.forEach(m => {
+      const defItem = defaultMembers.find(d => d.id === m.id);
+      if (defItem) {
+        m.x = defItem.x;
+        m.y = defItem.y;
+        m.facing = defItem.facing;
+        m.customFacing = false;
+      }
+    });
+    setStatus(`${activeScene.name} direset ke posisi awal`);
+  }
+
+  renderScene(currentSceneIdx, true);
+  if (is5DMode) sync5DPositions(true);
+  triggerAutoSave();
+});
+
 async function runFormationPlayback() {
   isPlaying = true;
   stopContinuousMarching();
@@ -2707,12 +2788,14 @@ function buildSingleFormationShareData() {
     return [sc.name, sc.note || '', membersArr];
   });
 
-  return {
+ return {
     v: 2,
     n: nama,
     m: competitionMode,
     l: fieldMetersL,
     w: fieldMetersW,
+    fw: fieldW,
+    fh: fieldH,
     c: fieldSurfaceColor,
     s: compactScenes
   };
@@ -2816,6 +2899,10 @@ function buildCurrentProjectPayload() {
   return {
     version: 2,
     activeMode: competitionMode,
+    fieldMetersL,
+    fieldMetersW,
+    baseFieldW: fieldW,
+    baseFieldH: fieldH,
     fieldSurfaceColor,
     LKBB: modeStore.LKBB.scenes,
     RUKIBRA: modeStore.RUKIBRA.scenes
@@ -2912,13 +2999,39 @@ async function loadSavedFormations(keepSelection = false) {
 function applyLoadedProjectData(nama, dataJson) {
   if (nama) document.getElementById('formationName').value = nama;
 
+  if (dataJson && dataJson.fieldMetersL && dataJson.fieldMetersW) {
+    fieldMetersL = dataJson.fieldMetersL;
+    fieldMetersW = dataJson.fieldMetersW;
+    document.getElementById('fieldLength').value = fieldMetersL;
+    document.getElementById('fieldWidth').value = fieldMetersW;
+    calculateCanvasDimensions();
+  }
+
+  const srcW = (dataJson && dataJson.baseFieldW) ? dataJson.baseFieldW : fieldW;
+  const srcH = (dataJson && dataJson.baseFieldH) ? dataJson.baseFieldH : fieldH;
+  const scaleX = fieldW / srcW;
+  const scaleY = fieldH / srcH;
+
+  const normalizeLoadedScenes = (list) => {
+    if (!Array.isArray(list)) return [];
+    if (Math.abs(scaleX - 1) < 0.005 && Math.abs(scaleY - 1) < 0.005) return list;
+    return list.map(sc => ({
+      ...sc,
+      members: (sc.members || []).map(m => ({
+        ...m,
+        x: Math.round(m.x * scaleX),
+        y: Math.round(m.y * scaleY)
+      }))
+    }));
+  };
+
   if (Array.isArray(dataJson)) {
-    modeStore.LKBB = { scenes: dataJson, currentSceneIdx: 0 };
+    modeStore.LKBB = { scenes: normalizeLoadedScenes(dataJson), currentSceneIdx: 0 };
     modeStore.RUKIBRA = { scenes: [], currentSceneIdx: 0 };
     competitionMode = 'LKBB';
   } else if (dataJson && dataJson.version === 2) {
-    modeStore.LKBB = { scenes: dataJson.LKBB || [], currentSceneIdx: 0 };
-    modeStore.RUKIBRA = { scenes: dataJson.RUKIBRA || [], currentSceneIdx: 0 };
+    modeStore.LKBB = { scenes: normalizeLoadedScenes(dataJson.LKBB || []), currentSceneIdx: 0 };
+    modeStore.RUKIBRA = { scenes: normalizeLoadedScenes(dataJson.RUKIBRA || []), currentSceneIdx: 0 };
     competitionMode = dataJson.activeMode || 'LKBB';
     if (dataJson.fieldSurfaceColor) {
       fieldSurfaceColor = dataJson.fieldSurfaceColor;
@@ -3011,6 +3124,16 @@ window.addEventListener('DOMContentLoaded', () => {
         document.getElementById('btnDeleteProject').classList.add('hidden');
 
         calculateCanvasDimensions();
+        if (shared.fw && shared.fh && (shared.fw !== fieldW || shared.fh !== fieldH)) {
+          const sx = fieldW / shared.fw;
+          const sy = fieldH / shared.fh;
+          parsedScenes.forEach(sc => {
+            sc.members.forEach(m => {
+              m.x = Math.round(m.x * sx);
+              m.y = Math.round(m.y * sy);
+            });
+          });
+        }
         document.getElementById('formationName').value = shared.n || 'Formasi Dibagikan';
         document.getElementById('btnModeLKBB').classList.toggle('active', competitionMode === 'LKBB');
         document.getElementById('btnModeRukibra').classList.toggle('active', competitionMode === 'RUKIBRA');
