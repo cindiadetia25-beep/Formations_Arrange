@@ -1363,18 +1363,86 @@ document.getElementById('btnClearAll').addEventListener('click', async () => {
 });
 
 document.getElementById('btnResetPos').addEventListener('click', async () => {
-  const ok = await showPopup("Reset Formasi", `Kembalikan ke formasi awal mode ${competitionMode}?`, { isConfirm: true });
-  if (!ok) return;
+  const activeScene = scenes[currentSceneIdx];
+  if (!activeScene) return;
+
+  const defaultMembers = createDefaultFormation(competitionMode);
+  const hasSelected = selectedMemberIds.length > 0;
+
+  // Kasus 1: Ada titik tertentu yang sedang dipilih/diblok
+  if (hasSelected) {
+    const count = selectedMemberIds.length;
+    const ok = await showPopup(
+      "Reset Titik Terpilih",
+      `Kembalikan posisi ${count} titik yang dipilih pada "${activeScene.name}" ke posisi awal?`,
+      { isConfirm: true }
+    );
+    if (!ok) return;
+
+    saveHistoryState();
+    selectedMemberIds.forEach(id => {
+      const target = activeScene.members.find(m => m.id === id);
+      const defItem = defaultMembers.find(m => m.id === id);
+      if (target && defItem) {
+        target.x = defItem.x;
+        target.y = defItem.y;
+        target.facing = defItem.facing;
+        target.customFacing = false;
+      }
+    });
+
+    renderScene(currentSceneIdx, true);
+    if (is5DMode) sync5DPositions(true);
+    triggerAutoSave();
+    setStatus(`${count} titik direset di ${activeScene.name}`);
+    return;
+  }
+
+  // Kasus 2: Tidak ada titik terpilih -> Reset HANYA hitungan yang sedang dibuka
+  if (scenes.length > 1) {
+    const okScene = await showPopup(
+      `Reset ${activeScene.name}`,
+      `Kembalikan seluruh pasukan pada "${activeScene.name}" saja ke posisi awal (hitungan lain tidak berubah)?`,
+      { isConfirm: true }
+    );
+    if (okScene) {
+      saveHistoryState();
+      // Pertahankan nama, nomor, seragam, dan catatan anggota yang sudah ada
+      activeScene.members.forEach(m => {
+        const defItem = defaultMembers.find(d => d.id === m.id);
+        if (defItem) {
+          m.x = defItem.x;
+          m.y = defItem.y;
+          m.facing = defItem.facing;
+          m.customFacing = false;
+        }
+      });
+
+      renderScene(currentSceneIdx, true);
+      if (is5DMode) sync5DPositions(true);
+      triggerAutoSave();
+      setStatus(`${activeScene.name} direset ke posisi awal`);
+      return;
+    }
+  }
+
+  // Kasus 3: Reset seluruh project/timeline ke 1 hitungan awal
+  const okAll = await showPopup(
+    "Reset Seluruh Formasi",
+    `Hapus semua hitungan dan kembalikan ke formasi awal mode ${competitionMode}?`,
+    { isConfirm: true }
+  );
+  if (!okAll) return;
 
   saveHistoryState();
-  scenes = [{ name: "Hitungan 1", note: "", members: createDefaultFormation(competitionMode) }];
+  scenes = [{ name: "Hitungan 1", note: "", members: defaultMembers }];
   modeStore[competitionMode].scenes = scenes;
   currentSceneIdx = 0;
   setSelectedMembers([]);
   rebuildCanvas();
   if (is5DMode) rebuild5DFieldAndTroops();
   triggerAutoSave();
-  setStatus("Reset selesai");
+  setStatus("Seluruh formasi direset");
 });
 
 function centerFormationOnField() {
