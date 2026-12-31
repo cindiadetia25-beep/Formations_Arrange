@@ -132,12 +132,43 @@
         <button type="button" class="tool-btn align-btn" data-align="bottom" disabled>⤓ Bawah</button>
       </div>
       
-      <!-- PANEL ARAH HADAP & LANGKAH (SEMUA IKON SVG RINGAN) -->
+      <!-- PANEL ARAH HADAP & LANGKAH (TAMPIL DI 2D & 5D) -->
       <div class="direction-tools">
-        </div>
+        <span class="dir-label">Arah:</span>
+        <button class="dir-btn" data-dir="atas">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg> Atas
+        </button>
+        <button class="dir-btn" data-dir="bawah">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/></svg> Bawah
+        </button>
+        <button class="dir-btn" data-dir="kiri">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/></svg> Kiri
+        </button>
+        <button class="dir-btn" data-dir="kanan">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg> Kanan
+        </button>
+        <button class="dir-btn" data-dir="serong_kiri">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="17" y1="17" x2="7" y2="7"/><polyline points="7 16 7 7 16 7"/></svg> Serong Kiri
+        </button>
+        <button class="dir-btn" data-dir="serong_kanan">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg> Serong Kanan
+        </button>
+        <button class="dir-btn maju" data-dir="maju">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg> Maju
+        </button>
+        <button class="dir-btn mundur" data-dir="mundur">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg> Mundur
+        </button>
+        <button class="dir-btn haluan" data-dir="haluan_kiri">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Haluan Kiri
+        </button>
+        <button class="dir-btn haluan" data-dir="haluan_kanan">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Haluan Kanan
+        </button>
+      </div>
 
       <!-- PANEL KHUSUS MODE 5D (LANGKAH, LARI, & KOMBINASI PERPANG 58/2018) -->
-      <div id="controls5DOnly" class="direction-tools controls-5d-only hidden">
+      <div id="controls5DOnly" class="direction-tools controls-5d-only hidden">>
         <span class="dir-label">Langkah (5D):</span>
         <select id="stepCountSelect" style="width:auto; min-width:74px; padding:3px 5px; font-size:0.66rem;">
           <option value="1">1 Langkah</option>
@@ -268,7 +299,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
