@@ -97,15 +97,6 @@
           <button class="cam-btn" data-view="danton">Depan D/Tiang</button>
           <button class="cam-btn" data-view="atas">Atas</button>
         </div>
-        <div class="console-row">
-          <span class="console-tag">Hadap:</span>
-          <button class="face-btn" data-face="target">Ke D/Tiang</button>
-          <button class="face-btn" data-face="dp">Ke DP</button>
-          <button class="face-btn" data-face="belakang">Blkg</button>
-          <button class="face-btn" data-face="kiri">Kiri</button>
-          <button class="face-btn" data-face="kanan">Kanan</button>
-          <button id="btnFaceRotate" class="face-btn">Putar 45°</button>
-        </div>
       </div>
 
       <!-- WADAH LAPANGAN 2D -->
@@ -174,6 +165,16 @@
         <button class="dir-btn haluan" data-dir="haluan_kanan">
           <svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Haluan Kanan
         </button>
+        <span class="dir-label">Langkah:</span>
+        <select id="stepCountSelect" style="width:auto; min-width:74px; padding:3px 5px; font-size:0.66rem;">
+          <option value="1">1 Langkah</option>
+          <option value="2">2 Langkah</option>
+          <option value="3">3 Langkah</option>
+          <option value="4">4 Langkah</option>
+        </select>
+        <button class="dir-btn" data-dir="geser_kiri">Langkah Kiri</button>
+        <button class="dir-btn" data-dir="geser_kanan">Langkah Kanan</button>
+        <button id="btnLangkahTegap" class="dir-btn">Langkah Tegap</button>
       </div>
 
       <!-- BILAH CATATAN ARAH JALAN FORMASI (PER HITUNGAN) -->
@@ -275,7 +276,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
