@@ -165,7 +165,7 @@ document.getElementById('zoomLevelText').addEventListener('click', () => {
 
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
-      if (e.target.closest('#wrapper5D')) return;
+      if (e.target.closest('#fieldWrapper2D, #wrapper5D')) return;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       pinchStartDist = Math.hypot(dx, dy);
@@ -846,10 +846,31 @@ let selStartX = 0;
 let selStartY = 0;
 let isSelectingRect = false;
 let didDragSelectBox = false;
+let isPinching2D = false;
+
+// Deteksi 2 jari langsung di wrapper lapangan 2D
+const wrap2D = document.getElementById('fieldWrapper2D');
+if (wrap2D) {
+  wrap2D.addEventListener('touchstart', (e) => {
+    if (e.touches.length >= 2) {
+      isPinching2D = true;
+      isSelectingRect = false;
+      didDragSelectBox = false;
+      selectionRect.visible(false);
+      uiLayer.batchDraw();
+    }
+  }, { passive: true });
+
+  wrap2D.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) {
+      isPinching2D = false;
+    }
+  }, { passive: true });
+}
 
 stage.on('pointerdown', (e) => {
-  // Jika disentuh 2 jari di HP, batalkan blok (khusus untuk zoom)
-  if (e.evt && e.evt.touches && e.evt.touches.length >= 2) {
+  // Jika jari kedua atau sedang cubit 2 jari, batalkan blok
+  if (isPinching2D || (e.evt && e.evt.pointerType === 'touch' && !e.evt.isPrimary)) {
     isSelectingRect = false;
     selectionRect.visible(false);
     uiLayer.batchDraw();
@@ -872,7 +893,7 @@ stage.on('pointerdown', (e) => {
 });
 
 stage.on('pointermove', (e) => {
-  if (e && e.evt && e.evt.touches && e.evt.touches.length >= 2) {
+  if (isPinching2D || (e.evt && e.evt.pointerType === 'touch' && !e.evt.isPrimary)) {
     isSelectingRect = false;
     selectionRect.visible(false);
     uiLayer.batchDraw();
