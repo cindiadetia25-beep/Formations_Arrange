@@ -594,3 +594,27 @@ input[type="number"] {
 
 .modal-buttons .btn { min-width: 85px; padding: 7px 14px; }
 .hidden { display: none !important; }
+/* WARNA KHUSUS TOMBOL MODE 5D */
+.controls-5d-only {
+  margin-top: 4px;
+  border-color: #4f46e5;
+  background: #0f172a;
+}
+
+.dir-btn.btn-lk-kiri      { background: #0369a1; border-color: #38bdf8; color: #f0f9ff; }
+.dir-btn.btn-lk-kanan     { background: #0e7490; border-color: #22d3ee; color: #ecfeff; }
+.dir-btn.btn-lk-depan     { background: #15803d; border-color: #4ade80; color: #f0fdf4; }
+.dir-btn.btn-lk-belakang  { background: #b45309; border-color: #fbbf24; color: #fffbeb; }
+.dir-btn.btn-biasa        { background: #2563eb; border-color: #60a5fa; color: #eff6ff; }
+.dir-btn.btn-tegap        { background: #dc2626; border-color: #f87171; color: #fef2f2; }
+.dir-btn.btn-lari         { background: #7c3aed; border-color: #a78bfa; color: #f5f3ff; }
+.dir-btn.btn-kombinasi-run{ background: #db2777; border-color: #f472b6; color: #fdf2f8; }
+
+.btn-kombinasi-select {
+  background: #831843 !important;
+  border: 1px solid #f472b6 !important;
+  color: #fce7f3 !important;
+  font-size: 0.64rem !important;
+  padding: 3px 5px !important;
+  max-width: 175px !important;
+}
