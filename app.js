@@ -1273,35 +1273,113 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
   triggerAutoSave();
 }
 
+function setActiveMarchButton(activeId) {
+  ['btnLangkahBiasa', 'btnLangkahTegap', 'btnLariMaju'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active-mode', id === activeId);
+  });
+}
+
 document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
   btn.addEventListener('click', () => {
     const dir = btn.getAttribute('data-dir');
     const stepSel = document.getElementById('stepCountSelect');
     const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
 
-    // Jika klik langkah kiri/kanan/maju/mundur, gunakan tempo 70 BPM sementara
-    if (['geser_kiri', 'geser_kanan', 'maju', 'mundur'].includes(dir) && marchModeType !== 'tegap') {
+    // Jika klik langkah kiri/kanan/depan/belakang: tangan diam, tempo 70 BPM
+    if (['geser_kiri', 'geser_kanan', 'maju', 'mundur'].includes(dir)) {
       marchModeType = 'langkah_terbatas';
+      setActiveMarchButton('');
+      setStatus(`Langkah ${dir.replace('geser_', '')} ${steps}x (70 BPM, tangan diam)`);
       setTimeout(() => {
         if (marchModeType === 'langkah_terbatas') marchModeType = 'biasa';
-      }, 1500);
+      }, 1500 + (steps * 400));
     }
 
     applyDirectionAndHaluan(dir, steps);
   });
 });
 
-// Tombol Langkah Tegap
+// 1. Tombol Langkah Biasa (96 BPM, Tangan 45°/30°, tidak dihentak)
+const btnBiasaEl = document.getElementById('btnLangkahBiasa');
+if (btnBiasaEl) {
+  btnBiasaEl.addEventListener('click', () => {
+    marchModeType = 'biasa';
+    setActiveMarchButton('btnLangkahBiasa');
+    const stepSel = document.getElementById('stepCountSelect');
+    const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
+    setStatus("Langkah Biasa (96 BPM, Tangan 45°/30°)");
+    applyDirectionAndHaluan('maju', steps);
+  });
+}
+
+// 2. Tombol Langkah Tegap (96 BPM, Tangan 90°/30°, kaki dihentak)
 const btnTegapEl = document.getElementById('btnLangkahTegap');
 if (btnTegapEl) {
   btnTegapEl.addEventListener('click', () => {
-    marchModeType = (marchModeType === 'tegap') ? 'biasa' : 'tegap';
-    btnTegapEl.classList.toggle('active-mode', marchModeType === 'tegap');
-    setStatus(marchModeType === 'tegap' ? "Mode Langkah Tegap (96 BPM, Tangan 90°/30°)" : "Mode Langkah Biasa (96 BPM, Tangan 45°/30°)");
-    if (marchModeType === 'tegap') {
-      const stepSel = document.getElementById('stepCountSelect');
-      const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
-      applyDirectionAndHaluan('maju', steps);
+    marchModeType = 'tegap';
+    setActiveMarchButton('btnLangkahTegap');
+    const stepSel = document.getElementById('stepCountSelect');
+    const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
+    setStatus("Langkah Tegap (96 BPM, Tangan 90°/30°, hentak)");
+    applyDirectionAndHaluan('maju', steps);
+  });
+}
+
+// 3. Tombol Lari Maju (160 BPM, langkah 70cm, tangan depan perut)
+const btnLariEl = document.getElementById('btnLariMaju');
+if (btnLariEl) {
+  btnLariEl.addEventListener('click', () => {
+    marchModeType = 'lari';
+    setActiveMarchButton('btnLariMaju');
+    const stepSel = document.getElementById('stepCountSelect');
+    const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
+    setStatus("Lari Maju (160 BPM, langkah 70cm, tangan depan perut)");
+    applyDirectionAndHaluan('maju', steps * 0.7);
+  });
+}
+
+// 4. Opsi Kombinasi PERPANG No. 58 Tahun 2018
+const btnKombEl = document.getElementById('btnJalankanKombinasi');
+if (btnKombEl) {
+  btnKombEl.addEventListener('click', () => {
+    const sel = document.getElementById('kombinasiSelect');
+    const mode = sel ? sel.value : '';
+    if (!mode) {
+      setStatus("Pilih opsi kombinasi terlebih dahulu");
+      return;
+    }
+
+    if (mode === 'tegap_ke_biasa') {
+      marchModeType = 'tegap';
+      setActiveMarchButton('btnLangkahTegap');
+      setStatus("Kombinasi: Langkah Tegap → Langkah Biasa");
+      applyDirectionAndHaluan('maju', 2);
+      setTimeout(() => {
+        marchModeType = 'biasa';
+        setActiveMarchButton('btnLangkahBiasa');
+        applyDirectionAndHaluan('maju', 2);
+      }, 1400);
+    } else if (mode === 'biasa_ke_tegap') {
+      marchModeType = 'biasa';
+      setActiveMarchButton('btnLangkahBiasa');
+      setStatus("Kombinasi: Langkah Biasa → Langkah Tegap");
+      applyDirectionAndHaluan('maju', 2);
+      setTimeout(() => {
+        marchModeType = 'tegap';
+        setActiveMarchButton('btnLangkahTegap');
+        applyDirectionAndHaluan('maju', 2);
+      }, 1400);
+    } else if (mode === 'biasa_ke_lari') {
+      marchModeType = 'biasa';
+      setActiveMarchButton('btnLangkahBiasa');
+      setStatus("Kombinasi: Langkah Biasa → Lari");
+      applyDirectionAndHaluan('maju', 2);
+      setTimeout(() => {
+        marchModeType = 'lari';
+        setActiveMarchButton('btnLariMaju');
+        applyDirectionAndHaluan('maju', 3 * 0.7);
+      }, 1400);
     }
   });
 }
@@ -1680,12 +1758,14 @@ document.getElementById('btnToggle5D').addEventListener('click', () => {
   const wrapper2D = document.getElementById('fieldWrapper2D');
   const wrapper5D = document.getElementById('wrapper5D');
   const camConsole = document.getElementById('cameraConsole5D');
+  const controls5D = document.getElementById('controls5DOnly'); // <-- TAMBAHAN
   const btn = document.getElementById('btnToggle5D');
 
   if (is5DMode) {
     wrapper2D.classList.add('hidden');
     wrapper5D.classList.remove('hidden');
     camConsole.classList.remove('hidden');
+    if (controls5D) controls5D.classList.remove('hidden'); // <-- TAMBAHAN
     btn.innerText = '2D';
     init5DScene();
     triggerHaptic5D(20);
@@ -1693,6 +1773,7 @@ document.getElementById('btnToggle5D').addEventListener('click', () => {
   } else {
     wrapper5D.classList.add('hidden');
     camConsole.classList.add('hidden');
+    if (controls5D) controls5D.classList.add('hidden');    // <-- TAMBAHAN
     wrapper2D.classList.remove('hidden');
     btn.innerText = '5D';
     stop5DLoop();
@@ -2309,7 +2390,7 @@ function start5DLoop() {
   const animate = () => {
     threeAnimId = requestAnimationFrame(animate);
     const elapsed = clock.getElapsedTime();
-    const bpm = (marchModeType === 'langkah_terbatas') ? 70 : 96;
+    const bpm = (marchModeType === 'lari') ? 160 : (marchModeType === 'langkah_terbatas' ? 70 : 96);
     const speedFactor = (bpm / 60) * Math.PI;
     const t = elapsed * speedFactor;
     const sceneData = scenes[currentSceneIdx];
@@ -2336,7 +2417,7 @@ function start5DLoop() {
         const moveLerp = marchModeType === 'lari' ? 0.14 : (marchModeType === 'perlahan' ? 0.045 : 0.085);
         fig.position.x += dx * moveLerp;
         fig.position.z += dz * moveLerp;
-        fig.position.y = Math.abs(Math.sin(t)) * (marchModeType === 'lari' ? 0.09 : 0.04);
+        fig.position.y = Math.abs(Math.sin(t)) * (marchModeType === 'lari' ? 0.09 : (marchModeType === 'tegap' ? 0.07 : 0.03));
         fig.rotation.y = Math.atan2(dx, dz);
 
         const swingAmp = marchModeType === 'tegap' ? 0.85 : (marchModeType === 'lari' ? 0.95 : 0.68);
@@ -2346,15 +2427,33 @@ function start5DLoop() {
         fig.userData.leftKnee.rotation.set(Math.max(0, -swing * 0.6), 0, 0);
         fig.userData.rightKnee.rotation.set(Math.max(0, swing * 0.6), 0, 0);
         const s = Math.sin(t);
-const isTegap = marchModeType === 'tegap';
-const maxFront = isTegap ? (Math.PI / 2) : (Math.PI / 4); // 90° Tegap, 45° Biasa
-const maxBack  = Math.PI / 6;                             // 30° Belakang
 
-const leftArmAngle  = s >= 0 ? -s * maxFront : -s * maxBack;
-const rightArmAngle = s >= 0 ?  s * maxBack  :  s * maxFront;
+     if (marchModeType === 'langkah_terbatas') {
+       // Langkah kiri/kanan/depan/belakang: kedua tangan diam di samping
+       fig.userData.leftShoulder.rotation.set(0, 0, 0);
+       fig.userData.rightShoulder.rotation.set(0, 0, 0);
+       fig.userData.leftElbow.rotation.set(0, 0, 0);
+       fig.userData.rightElbow.rotation.set(0, 0, 0);
+     } else if (marchModeType === 'lari') {
+       // Lari Maju (160 BPM): siku ditekuk, tangan mengayun bergantian depan perut
+       fig.userData.leftShoulder.rotation.set(-s * 0.45, 0, -0.15);
+       fig.userData.rightShoulder.rotation.set(s * 0.45, 0, 0.15);
+       fig.userData.leftElbow.rotation.set(-1.55, 0, -0.35);
+       fig.userData.rightElbow.rotation.set(-1.55, 0, 0.35);
+     } else {
+       // Langkah Tegap (90°/30°) & Langkah Biasa (45°/30°)
+       const isTegap = marchModeType === 'tegap';
+       const maxFront = isTegap ? (Math.PI / 2) : (Math.PI / 4);
+       const maxBack  = Math.PI / 6;
 
-fig.userData.leftShoulder.rotation.set(leftArmAngle, 0, 0);
-fig.userData.rightShoulder.rotation.set(rightArmAngle, 0, 0);
+       const leftArmAngle  = s >= 0 ? -s * maxFront : -s * maxBack;
+       const rightArmAngle = s >= 0 ?  s * maxBack  :  s * maxFront;
+
+       fig.userData.leftShoulder.rotation.set(leftArmAngle, 0, 0);
+       fig.userData.rightShoulder.rotation.set(rightArmAngle, 0, 0);
+       fig.userData.leftElbow.rotation.set(0, 0, 0);
+       fig.userData.rightElbow.rotation.set(0, 0, 0);
+     }
       } else {
         fig.position.x = target.x;
         fig.position.z = target.z;
