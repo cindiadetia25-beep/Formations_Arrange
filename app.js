@@ -165,6 +165,7 @@ document.getElementById('zoomLevelText').addEventListener('click', () => {
 
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
+      if (e.target.closest('#fieldWrapper2D, #wrapper5D')) return;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       pinchStartDist = Math.hypot(dx, dy);
@@ -1274,9 +1275,36 @@ function applyDirectionAndHaluan(dirMode, stepMultiplier = 1, customTargets = nu
 
 document.querySelectorAll('.dir-btn[data-dir]').forEach(btn => {
   btn.addEventListener('click', () => {
-    applyDirectionAndHaluan(btn.getAttribute('data-dir'), 1);
+    const dir = btn.getAttribute('data-dir');
+    const stepSel = document.getElementById('stepCountSelect');
+    const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
+
+    // Jika klik langkah kiri/kanan/maju/mundur, gunakan tempo 70 BPM sementara
+    if (['geser_kiri', 'geser_kanan', 'maju', 'mundur'].includes(dir) && marchModeType !== 'tegap') {
+      marchModeType = 'langkah_terbatas';
+      setTimeout(() => {
+        if (marchModeType === 'langkah_terbatas') marchModeType = 'biasa';
+      }, 1500);
+    }
+
+    applyDirectionAndHaluan(dir, steps);
   });
 });
+
+// Tombol Langkah Tegap
+const btnTegapEl = document.getElementById('btnLangkahTegap');
+if (btnTegapEl) {
+  btnTegapEl.addEventListener('click', () => {
+    marchModeType = (marchModeType === 'tegap') ? 'biasa' : 'tegap';
+    btnTegapEl.classList.toggle('active-mode', marchModeType === 'tegap');
+    setStatus(marchModeType === 'tegap' ? "Mode Langkah Tegap (96 BPM, Tangan 90°/30°)" : "Mode Langkah Biasa (96 BPM, Tangan 45°/30°)");
+    if (marchModeType === 'tegap') {
+      const stepSel = document.getElementById('stepCountSelect');
+      const steps = stepSel ? (parseInt(stepSel.value, 10) || 1) : 1;
+      applyDirectionAndHaluan('maju', steps);
+    }
+  });
+}
 
 // Modal Seragam
 document.getElementById('btnUniformColor').addEventListener('click', () => {
@@ -1697,35 +1725,6 @@ document.querySelectorAll('.cam-btn[data-view]').forEach(btn => {
   });
 });
 
-function applyFacingDirection(mode) {
-  saveHistoryState();
-  const sceneData = scenes[currentSceneIdx];
-  const targetPt = getTargetPointCoords();
-  const targets = selectedMemberIds.length > 0
-    ? sceneData.members.filter(m => selectedMemberIds.includes(m.id))
-    : sceneData.members;
-
-  targets.forEach(m => {
-    if (mode === 'target' && m.id !== 'D') {
-      m.facing = getFacingToTargetAngle(m.x, m.y, targetPt.x, targetPt.y);
-      m.customFacing = false;
-    } else if (mode === 'dp') { m.facing = Math.PI / 2; m.customFacing = true; }
-    else if (mode === 'belakang') { m.facing = -Math.PI / 2; m.customFacing = true; }
-    else if (mode === 'kiri') { m.facing = Math.PI; m.customFacing = true; }
-    else if (mode === 'kanan') { m.facing = 0; m.customFacing = true; }
-    else if (mode === 'rotate45') { m.facing = (m.facing || 0) - (Math.PI / 4); m.customFacing = true; }
-  });
-
-  triggerHaptic5D(15);
-  triggerAutoSave();
-}
-
-document.querySelectorAll('.face-btn[data-face]').forEach(btn => {
-  btn.addEventListener('click', () => applyFacingDirection(btn.getAttribute('data-face')));
-});
-
-document.getElementById('btnFaceRotate').addEventListener('click', () => applyFacingDirection('rotate45'));
-
 function init5DScene() {
   const container = document.getElementById('canvas-5d-container');
   const totalH = fieldH + DANTON_AREA_H;
@@ -1774,7 +1773,53 @@ function init5DScene() {
       camDistance = Math.max(5.5, Math.min(65, camDistance + (e.deltaY * 0.015)));
       updateCamera5DPosition();
     }, { passive: false });
+// Cubit 2 jari khusus di layar 5D untuk Zoom (camDistance) & Putar Kamera (camAzimuth / camElevation)
+    let pinch5DStartDist = 0;
+    let pinch5DStartMidX = 0;
+    let pinch5DStartMidY = 0;
 
+    domEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinch5DStartDist = Math.hypot(dx, dy);
+        pinch5DStartMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        pinch5DStartMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      }
+    }, { passive: false });
+
+    domEl.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinch5DStartDist > 10) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const curDist = Math.hypot(dx, dy);
+        const curMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const curMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+
+        // Zoom in / out
+        const deltaDist = curDist - pinch5DStartDist;
+        camDistance = Math.max(5.5, Math.min(65, camDistance - deltaDist * 0.05));
+        pinch5DStartDist = curDist;
+
+        // Putar sudut pandang kamera 5D
+        const moveX = curMidX - pinch5DStartMidX;
+        const moveY = curMidY - pinch5DStartMidY;
+        camAzimuth -= moveX * 0.008;
+        camElevation = Math.max(0.05, Math.min(1.42, camElevation - moveY * 0.008));
+        pinch5DStartMidX = curMidX;
+        pinch5DStartMidY = curMidY;
+
+        updateCamera5DPosition();
+      }
+    }, { passive: false });
+
+    domEl.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        pinch5DStartDist = 0;
+      }
+    }, { passive: true });
+    
     const getRaycasterFromEvent = (e) => {
       const rect = domEl.getBoundingClientRect();
       const mouse = new THREE.Vector2(
@@ -2264,7 +2309,8 @@ function start5DLoop() {
   const animate = () => {
     threeAnimId = requestAnimationFrame(animate);
     const elapsed = clock.getElapsedTime();
-    const speedFactor = marchModeType === 'lari' ? 16 : (marchModeType === 'perlahan' ? 5.5 : 10.5);
+    const bpm = (marchModeType === 'langkah_terbatas') ? 70 : 96;
+    const speedFactor = (bpm / 60) * Math.PI;
     const t = elapsed * speedFactor;
     const sceneData = scenes[currentSceneIdx];
 
@@ -2299,8 +2345,16 @@ function start5DLoop() {
         fig.userData.rightHip.rotation.set(-swing, 0, 0);
         fig.userData.leftKnee.rotation.set(Math.max(0, -swing * 0.6), 0, 0);
         fig.userData.rightKnee.rotation.set(Math.max(0, swing * 0.6), 0, 0);
-        fig.userData.leftShoulder.rotation.set(-swing * 0.95, 0, 0);
-        fig.userData.rightShoulder.rotation.set(swing * 0.95, 0, 0);
+        const s = Math.sin(t);
+const isTegap = marchModeType === 'tegap';
+const maxFront = isTegap ? (Math.PI / 2) : (Math.PI / 4); // 90° Tegap, 45° Biasa
+const maxBack  = Math.PI / 6;                             // 30° Belakang
+
+const leftArmAngle  = s >= 0 ? -s * maxFront : -s * maxBack;
+const rightArmAngle = s >= 0 ?  s * maxBack  :  s * maxFront;
+
+fig.userData.leftShoulder.rotation.set(leftArmAngle, 0, 0);
+fig.userData.rightShoulder.rotation.set(rightArmAngle, 0, 0);
       } else {
         fig.position.x = target.x;
         fig.position.z = target.z;
