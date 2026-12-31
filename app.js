@@ -165,7 +165,7 @@ document.getElementById('zoomLevelText').addEventListener('click', () => {
 
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
-      if (e.target.closest('#fieldWrapper2D, #wrapper5D')) return;
+      if (e.target.closest('#wrapper5D')) return;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       pinchStartDist = Math.hypot(dx, dy);
@@ -848,6 +848,14 @@ let isSelectingRect = false;
 let didDragSelectBox = false;
 
 stage.on('pointerdown', (e) => {
+  // Jika disentuh 2 jari di HP, batalkan blok (khusus untuk zoom)
+  if (e.evt && e.evt.touches && e.evt.touches.length >= 2) {
+    isSelectingRect = false;
+    selectionRect.visible(false);
+    uiLayer.batchDraw();
+    return;
+  }
+
   if (e.target === stage) {
     const pos = stage.getPointerPosition();
     if (!pos) return;
@@ -863,7 +871,13 @@ stage.on('pointerdown', (e) => {
   }
 });
 
-stage.on('pointermove', () => {
+stage.on('pointermove', (e) => {
+  if (e && e.evt && e.evt.touches && e.evt.touches.length >= 2) {
+    isSelectingRect = false;
+    selectionRect.visible(false);
+    uiLayer.batchDraw();
+    return;
+  }
   if (!isSelectingRect) return;
   const pos = stage.getPointerPosition();
   if (!pos) return;
@@ -1860,14 +1874,19 @@ function init5DScene() {
     let pinch5DStartMidY = 0;
 
     domEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinch5DStartDist = Math.hypot(dx, dy);
-        pinch5DStartMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        pinch5DStartMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      }
-    }, { passive: false });
+   if (e.touches.length === 2) {
+     isBlocking5D = false;
+     didDragBlock5D = false;
+     draggedMemberId = null;
+     selBoxEl.classList.add('hidden');
+
+     const dx = e.touches[0].clientX - e.touches[1].clientX;
+     const dy = e.touches[0].clientY - e.touches[1].clientY;
+     pinch5DStartDist = Math.hypot(dx, dy);
+     pinch5DStartMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+     pinch5DStartMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+   }
+ }, { passive: false });
 
     domEl.addEventListener('touchmove', (e) => {
       if (e.touches.length === 2 && pinch5DStartDist > 10) {
@@ -1913,8 +1932,8 @@ function init5DScene() {
     };
 
     domEl.addEventListener('pointerdown', (e) => {
-      const rect = domEl.getBoundingClientRect();
-
+   if (e.pointerType === 'touch' && !e.isPrimary) return;
+   const rect = domEl.getBoundingClientRect();
       if (e.button === 2 || e.button === 1) {
         isDraggingCam = true;
         didMove5D = false;
